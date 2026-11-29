@@ -1,0 +1,6 @@
+проба: SM-PULL-LEAD (service-map --pull)
+модель: claude-haiku-5-5; прогонов: 1; параллельность: 1; таймаут: 900 c
+папка скилла: /c/Users/Konstantin/projects/product-skills/agent-version/service-map
+снимок: _skills/service-map (1030 строк SKILL.md, 18 файлов reference/)
+копия для прогона: C:/Users/Konstantin/AppData/Local/Temp/sm-pull-skills/2026-11-28-pull-lead-haiku/service-map
+claude: /c/Users/Konstantin/AppData/Roaming/npm/claude

@@ -117,7 +117,7 @@ def runs(tpls):
             out.append((t, None, ' --out "services/_pending/%s.check.txt"' % NAME))
             # префикс со слэшем: Git Bash переписывает `/api` в `<папка Git>/api` — скрипт возвращает `/api`
             out.append((t, None, "", "/api"))
-    order = ["count.py", "plan.py", "assemble.py", "check.py", "promote.py", "edges.py", "clean.py"]
+    order = ["pull.py", "count.py", "plan.py", "assemble.py", "check.py", "promote.py", "edges.py", "clean.py"]
     # check --out — после promote: папку _pending в скилле создаёт продвижение (Шаг 4)
     return sorted(out, key=lambda x: 4.5 if x[2] else next(i for i, s in enumerate(order) if s in x[0]))
 
