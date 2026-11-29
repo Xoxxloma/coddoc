@@ -6,10 +6,14 @@
 # только после сверки — прежняя карточка при любом сбое остаётся как была. Печатает счёты `^### `,
 # `^| ` и всех строк по обоим файлам и итог «КОПИЯ ВЕРНА → <куда>» либо «КОПИЯ РАСХОДИТСЯ — не
 # записано» (код 4).
+# До копии — отметка коммита в шапке черновика: строки `commit:` снимаются (их ставит только скрипт), коммит из
+# `<черновик без .md>/commit.txt` (пишет plan.py до чтения кода) встаёт после `scanned:`; файла нет или в нём «-» —
+# строки `commit:` нет. Сверяется уже отмеченный черновик.
 import sys
 
 sys.dont_write_bytecode = True
 import os
+import re
 import shutil
 
 try:
@@ -17,6 +21,35 @@ try:
 except ImportError:
     print("скилл установлен не целиком: нет %s/keys.py" % os.path.dirname(os.path.abspath(__file__)).replace("\\", "/"))
     sys.exit(2)
+
+
+SHA_RE = re.compile(rb"\A[0-9a-f]{40}(?:[0-9a-f]{24})?\Z")
+
+
+def stamp(src: str) -> None:
+    """Шапка черновика: снять `commit:`, поставить коммит из commit.txt после `scanned:`. Шапки нет — не трогать."""
+    sha = b""
+    mark = os.path.splitext(src)[0] + "/commit.txt"
+    if K.is_file(mark):
+        v = K.read_bytes(mark).strip()
+        if SHA_RE.match(v):
+            sha = v
+    b = K.read_bytes(src)
+    ls = b.split(b"\n")
+    if not ls or ls[0].rstrip(b"\r").lstrip(b"\xef\xbb\xbf") != b"---":
+        return
+    end = next((i for i in range(1, len(ls)) if ls[i].rstrip(b"\r") == b"---"), 0)
+    if end == 0:
+        return
+    head = [x for x in ls[1:end] if not x.startswith(b"commit:")]
+    if sha:
+        at = next((i + 1 for i, x in enumerate(head) if x.startswith(b"scanned:")), len(head))
+        cr = b"\r" if ls[0].endswith(b"\r") else b""
+        head.insert(at, b"commit: " + sha + cr)
+    nb = b"\n".join([ls[0]] + head + ls[end:])
+    if nb != b:
+        with open(K.fpath(src), "wb") as f:
+            f.write(nb)
 
 
 def main() -> int:
@@ -44,6 +77,10 @@ def main() -> int:
         return 2
     if K.is_dir(dst):
         return fail("«%s» — папка, а не путь карточки" % dst)
+    try:
+        stamp(src)
+    except OSError:
+        return fail("отметка коммита не записана в черновик")
     d = os.path.dirname(dst) or "."
     try:
         os.makedirs(K.fpath(d), exist_ok=True)

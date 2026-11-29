@@ -33,6 +33,9 @@
 #                       (до следующего заголовка ###/####); подстрок не ровно одна — отказ раннера;
 #   SM_MONO_W=<число>   то же для `w = <число>`;
 #   SM_MONO_SCOUT_NOSPEC=1  в снимке разведчику запрещено размечать спецификации — ветка «спека не нарезана»;
+#   SM_MONO_GIT=1       после сборки песочницы папка сервиса (у SM-APOLLO — w/apollo) — репозиторий git с одним
+#                       коммитом всего дерева (автор и даты фиксированы), sha → mono-NN/_git-sha.txt; отметку
+#                       `commit:` карточки грейдит grade-sm-commit.mjs;
 #   SM_MODEL (sonnet), SM_MONO_CONC (1) — параллельных прогонов, SM_MONO_TIMEOUT (7200 c), SM_MONO_SNAP;
 #   SM_MONO_DRY=1       собрать песочницы, снимок, подмену и промпты; claude не звать.
 # Снимок раунда снят с другой подменой — отказ (числа раунда иначе смешают два текста).
@@ -141,8 +144,9 @@ SNAP_WIN="$(cd "$SNAP_ROOT" && { pwd -W 2>/dev/null || pwd; })"
   echo "снимок: _skills/service-map ($(wc -l < "$SNAPREC/SKILL.md") строк SKILL.md, $(find "$SNAPREC/reference" -type f | wc -l) файлов reference/); подмена: $WANT_SUB"
   echo "копия для прогона: $SNAP_WIN/service-map"
   echo "claude: $(command -v claude || echo 'нет в PATH')${SM_MONO_DRY:+ (сухой режим — не вызывается)}"
+  [ -z "${SM_MONO_GIT:-}" ] || echo "git: папка сервиса — репозиторий с одним коммитом, sha в mono-NN/_git-sha.txt"
 } > "$ROUND/_settings-mono.txt"
-printf '{"fixture":"%s","service":"%s","model":"%s","K":"%s","w":"%s"}\n' "$FX" "$SVC" "$MODEL" "${SM_MONO_K:-}" "${SM_MONO_W:-}" > "$ROUND/_mono.json"
+printf '{"fixture":"%s","service":"%s","model":"%s","K":"%s","w":"%s","git":"%s"}\n' "$FX" "$SVC" "$MODEL" "${SM_MONO_K:-}" "${SM_MONO_W:-}" "${SM_MONO_GIT:-}" > "$ROUND/_mono.json"
 cat "$ROUND/_settings-mono.txt"
 
 # ─── песочница и караул ──────────────────────────────────────────────────────────────────
@@ -174,6 +178,23 @@ seed() {  # seed <w>
   esac
   { [ -d "$w/$SVC" ] || [ -d "$w/apollo/$SVC" ]; } && [ -f "$w/AI-SDD/services/manifest.yaml" ]
 }
+# SM_MONO_GIT=1: git_seed <песочница> — папка сервиса становится репозиторием с одним коммитом всего дерева; автор
+# и даты фиксированы, autocrlf выключен в самой репе (системный autocrlf=true иначе рисует правки в status); sha →
+# <песочница>/_git-sha.txt. Своего .git у дерева быть не должно — отметка мерила бы чужую историю.
+git_seed() {
+  local sb="$1" repo sha
+  if [ "$FX" = SM-APOLLO ]; then repo="$sb/w/apollo"; else repo="$sb/w/$SVC"; fi
+  [ -d "$repo" ] || { echo "git: нет папки $repo"; return 1; }
+  [ ! -e "$repo/.git" ] || { echo "git: в $repo уже есть .git"; return 1; }
+  ( cd "$repo" && export GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=stand GIT_AUTHOR_EMAIL=stand@example.invalid \
+      GIT_COMMITTER_NAME=stand GIT_COMMITTER_EMAIL=stand@example.invalid \
+      GIT_AUTHOR_DATE='2026-11-01T10:00:00+0000' GIT_COMMITTER_DATE='2026-11-01T10:00:00+0000' \
+    && git -c init.defaultBranch=main init -q && git config core.autocrlf false \
+    && git add -A && git commit -q -m "stand: дерево фикстуры $FX" ) || { echo "git: init/commit не вышел"; return 1; }
+  sha="$(git -C "$repo" rev-parse HEAD)" || return 1
+  [ -z "$(git -C "$repo" status --porcelain)" ] || { echo "git: после коммита дерево грязное"; git -C "$repo" status --porcelain | head; return 1; }
+  echo "$sha" > "$sb/_git-sha.txt"; echo "git: $repo → $sha ($(git -C "$repo" ls-files | wc -l) файлов)"
+}
 # отпечаток файлов; где у find нет -printf (macOS) — тот же вид через stat
 fp() { ( cd "$1" && if find . -maxdepth 0 -printf '' 2>/dev/null; then find . -path ./AI-SDD -prune -o -type f -not -path '*/.git/*' -printf '%P\t%s\t%T@\n'; else find . -path ./AI-SDD -prune -o -type f -not -path '*/.git/*' -exec stat -f $'%N\t%z\t%m' {} + | sed 's|^\./||'; fi | sort ); }
 
@@ -183,6 +204,9 @@ run_one() {  # run_one <NN> [попытка]
   if [ -s "$sb/answer.md" ]; then echo "  mono-$i — уже есть, пропуск"; return 0; fi
   mkdir -p "$sb"
   seed "$sb/w" > "$sb/_seed.log" 2>&1 || { echo "  mono-$i — песочница не собралась, см. $sb/_seed.log"; return 0; }
+  if [ -n "${SM_MONO_GIT:-}" ]; then
+    git_seed "$sb" >> "$sb/_seed.log" 2>&1 || { echo "  mono-$i — git в папке сервиса не вышел, см. $sb/_seed.log"; return 0; }
+  fi
   fp "$sb/w" > "$sb/_seeded.txt"
   local wd="$sb/w/AI-SDD" abs_wd task rc
   abs_wd="$(cd "$wd" && { pwd -W 2>/dev/null || pwd; })"
@@ -239,4 +263,5 @@ else
     SM-VIKUNJA) echo "грейдер: node $HERE/grade-sm-vikunja.mjs $ROUND" ;;
     *) echo "грейдер: node $HERE/grade-sm-mono.mjs $ROUND" ;;
   esac
+  [ -z "${SM_MONO_GIT:-}" ] || echo "грейдер отметки: node $HERE/grade-sm-commit.mjs $ROUND"
 fi
