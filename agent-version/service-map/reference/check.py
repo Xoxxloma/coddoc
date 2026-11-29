@@ -1989,6 +1989,11 @@ def main() -> int:
     broker = 0
     sec_n = 0
     secl: list = []
+    # шапка: `commit: <коммит>` ставит promote.py — не секрет; та же строка в теле карточки проверяется
+    fm_end = 0
+    if DL and strip1cr(DL[0]) == "---":
+        fm_end = next((i for i in range(2, len(DL) + 1) if strip1cr(DL[i - 1]) == "---"), 0)
+    COMMITRE = r"^commit: [0-9a-f]{40}([0-9a-f]{24})?\Z"
     nmulti = 0
     scls = ""
     psec = 0
@@ -2089,7 +2094,7 @@ def main() -> int:
             if psec:
                 hint = (row_key(scls, line) if line.startswith("|") else bkey) or None
             addk("TAILFILE", line, hint)
-        if has(SECRE, line):
+        if has(SECRE, line) and not (NR < fm_end and has(COMMITRE, line)):
             sl = gsub(r"`[^`]*`", "", line)
             m = R(SECRE + "[A-Za-z0-9+/=_-]*").search(sl)
             if m:

@@ -231,6 +231,16 @@ def run(c) -> int:
     COUNTS, KS, WS, ROOTS = c.arg(0), c.arg(1), c.arg(2), c.arg(3)
     TSV = c.arg(4)
     TYPE = sh_type(c.arg(5))
+    if TSV != "":
+        # Отметка коммита — до чтения кода: plan.py ведущий зовёт до читающих, и до проверки счёта: без маркеров
+        # файла счёта нет. `commit.txt` рядом с планом, в шапку её ставит promote.py. Не git, правки в путях, нет
+        # pull.py — «-» или файла нет: отметки не будет.
+        try:
+            import pull
+            pull.write_head([r.strip(SPACE) for r in ifs_split(ROOTS) if r.strip(SPACE)],
+                            os.path.join(os.path.dirname(TSV), "commit.txt"))
+        except Exception:
+            pass
     if not K.is_file(COUNTS):
         print("НЕТ ФАЙЛА: " + COUNTS)
         return 2
