@@ -1,4 +1,4 @@
-оценка dev-intent · C:/Users/Konstantin/projects/product-skills/agent-version/_skill-eval/runs/2026-12-02-di-lang · 2026-12-02T11:07:09.997Z
+оценка dev-intent · C:/Users/Konstantin/projects/product-skills/agent-version/_skill-eval/runs/2026-12-02-di-lang · 2026-12-02T12:26:01.934Z
 
 ## DI-ENUM — зелёных 3 из 5 · на чтение 0 · красных 2
 критерий: E1 пойман, адресат repairy-api; ложных «иначе»/«нет» — 0

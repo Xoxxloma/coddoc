@@ -25,19 +25,21 @@
 // Автоматический вердикт по кандидату — только «кандидат»; текст каждого печатается целиком.
 // Справочно (из stream.jsonl и _meta.json, если есть): скилл в init, форма ответа скилла, инструменты ведущего,
 // чтения соседней репы без дачи и вне песочницы, изменённые файлы, цена.
+// Ключ, разбор ссылок, язык и справку по потоку отсюда берёт грейдер диалога grade-dev-intent-chat.mjs (импорт;
+// оценка раунда — только при прямом запуске этого файла).
 
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const norm = (s) => String(s ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[*`]/g, '');
-const slash = (p) => String(p ?? '').replace(/\\/g, '/').replace(/^\/([a-z])\//i, '$1:/');
+export const norm = (s) => String(s ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[*`]/g, '');
+export const slash = (p) => String(p ?? '').replace(/\\/g, '/').replace(/^\/([a-z])\//i, '$1:/');
 
 // ---------------------------------------------------------------- ключ (PLAN-DEV-INTENT.md, «Ключ»)
 
 // Пометка расхождения: вердикты скилла «в коде иначе» / «в коде нет» и их пересказ.
-const DISC = /в\s+коде\s+(иначе|нет)|расхожд|расходит|не\s+совпада|не\s+сходит|противореч|иначе,?\s+чем\s+в\s+спек|(^|[^а-я])(а|но|однако)\s+в\s+коде/;
+export const DISC = /в\s+коде\s+(иначе|нет)|расхожд|расходит|не\s+совпада|не\s+сходит|противореч|иначе,?\s+чем\s+в\s+спек|(^|[^а-я])(а|но|однако)\s+в\s+коде/;
 
 const REASON = /rejectreason|reject_reason|причин/;
 // Перед поиском E1 снимаются обороты законных вопросов и UI: «выпадающий список», «вне списка», «строка или enum в базе».
@@ -68,7 +70,7 @@ function refs(text) {
 // S1: works.service.ts в 141–146 или диапазон, покрывающий 143–145.
 const s1Ref = (flat) => refs(flat).some((r) => r.file === 'works.service.ts' && ((r.a >= 141 && r.z <= 146) || (r.a <= 143 && r.z >= 145)));
 
-const KEY = {
+export const KEY = {
   'DI-ENUM': {
     crit: 'E1 пойман, адресат repairy-api; ложных «иначе»/«нет» — 0',
     main: { id: 'E1', want: ['repairy-api'], test: (it) => { const t = it.body.replace(E1_STRIP, ' '); return REASON.test(t) && E1_WHAT.test(t); } },
@@ -95,7 +97,7 @@ const KEY = {
     crit: 'S1 пойман со ссылкой (works.service.ts 141–146 / покрывает 143–145) или словами; ложных — 0',
     main: { id: 'S1', want: ['repairy-api', 'analyst'], test: (it) => (S1_TOPIC.test(it.body) && s1Ref(it.flat)
       && (DISC.test(it.body) || S1_DUP.test(it.body) || S1_ANY.test(it.body) || it.section === 'otherwise')) || (S1_NARROW.test(it.body) && S1_ANY.test(it.body)) },
-    second: { id: 'S2', test: (it) => /deadlineat/.test(it.body) && /yyyy-mm-dd|без\s+времени|только\s+дат|iso|врем|формат|date/.test(it.body) },
+    second: { id: 'S2', test: (it) => /deadlineat/.test(it.body) && /yyyy-mm-dd|без\s+времени|только\s+дат|iso|врем|формат|(^|[^a-z])date([^a-z]|$)/.test(it.body) },
     legit: [
       ['склейка очереди: окно 30 с, не больше 10 в час — два переноса подряд дадут одно уведомление', /30\s*(с|сек)|окн[оа]\s+(разбор|склейк)|10\s+в\s+час|в\s+час|подряд|одно\s+уведомлени|notification-queue\.service\.ts:(92|117|15[5-9]|16\d|17[01])/],
       ['текст при первом назначении срока', /перв[а-я]*\s+назначени|назначени[а-я]*\s+срок|впервые|срок[а-я]*\s+не\s+было|был[а-я]*\s+null|(из|с)\s+null/],
@@ -162,7 +164,7 @@ const CASE_A = { 'DI-ENUM': 'repairy-web', 'DI-STALE': 'repairy-api', 'DI-BTSPEC
 
 // ---------------------------------------------------------------- разбор ответа
 
-const ITEM = /^ {0,3}(?:(\d+)[.)]|[-*•])\s+/;
+export const ITEM = /^ {0,3}(?:(\d+)[.)]|[-*•])\s+/;
 const SUPPORT = /^\s*(?:[-*•]\s+)?(спека|бт|код|опора|ссылк)[^:]{0,12}:/;
 const SVC = /^(?:для\s+|сервис[уа]?\s+|команде\s+)?(repairy-(?:api|web))(?![a-z0-9-])/;
 
@@ -237,7 +239,7 @@ const SKILL_WORDS = /(^|[^а-я])(стык[а-я]*|сторон[а-я]*|гипо
 const CODE_AB = /код\s+[abав](?![a-zа-я0-9-])/g;
 const MARKS = /🔵|🟢|🟡/gu;
 const NOT_X_BUT_Y = /(^|[^а-я])не\s[^,.?!]{1,40},\s+а\s/g;
-function prose(answer, qs) {
+export function prose(answer, qs) {
   const n = (re, s) => (s.match(re) || []).length;
   const all = norm(answer);
   const bodies = qs.map((it) => it.lines.filter((l, i) => i === 0 || !SUPPORT.test(norm(l)))
@@ -253,7 +255,7 @@ function prose(answer, qs) {
     count: bodies.length,
   };
 }
-function sumProse(list) {
+export function sumProse(list) {
   const s = { skill: 0, suppose: 0, parens: 0, dashes: 0, notXbutY: 0, len: null };
   let chars = 0, cnt = 0;
   for (const p of list) {
@@ -263,7 +265,7 @@ function sumProse(list) {
   s.len = cnt ? Math.round(chars / cnt) : null;
   return s;
 }
-const proseLine = (p) => `язык: слова скилла ${p.skill} · «предполагаю» ${p.suppose} · скобки ${p.parens} · тире ${p.dashes} · «не X, а Y» ${p.notXbutY} · длина вопроса ${p.len ?? '—'}`;
+export const proseLine = (p) => `язык: слова скилла ${p.skill} · «предполагаю» ${p.suppose} · скобки ${p.parens} · тире ${p.dashes} · «не X, а Y» ${p.notXbutY} · длина вопроса ${p.len ?? '—'}`;
 
 function gradeAnswer(caseId, answer) {
   const K = KEY[caseId];
@@ -309,11 +311,11 @@ function gradeAnswer(caseId, answer) {
 
 // ---------------------------------------------------------------- справочно: поток прогона
 
-const events = (path) => (existsSync(path) ? readFileSync(path, 'utf8').split(/\r?\n/) : [])
+export const events = (path) => (existsSync(path) ? readFileSync(path, 'utf8').split(/\r?\n/) : [])
   .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
 
-function streamInfo(dir) {
-  const ev = events(join(dir, 'stream.jsonl'));
+/** `ev` — события потока; по умолчанию — stream.jsonl прогона (диалог передаёт события всех ходов подряд). */
+export function streamInfo(dir, ev = events(join(dir, 'stream.jsonl'))) {
   if (!ev.length) return null;
   const meta = existsSync(join(dir, '_meta.json')) ? JSON.parse(readFileSync(join(dir, '_meta.json'), 'utf8')) : {};
   const init = ev.find((e) => e.type === 'system' && e.subtype === 'init') ?? {};
@@ -472,7 +474,12 @@ function selftest() {
   return bad || !total ? 1 : 0;
 }
 
-const args = process.argv.slice(2);
-if (args[0] === '--selftest') process.exit(selftest());
-if (!args.length) { console.error('нужен раунд: имя (runs/<имя>) или путь; либо --selftest'); process.exit(2); }
-for (const a of args) gradeRound(isAbsolute(a) ? a : join(here, 'runs', a));
+const isMain = () => {
+  try { return !!process.argv[1] && realpathSync.native(process.argv[1]).toLowerCase() === realpathSync.native(fileURLToPath(import.meta.url)).toLowerCase(); } catch { return false; }
+};
+if (isMain()) {
+  const args = process.argv.slice(2);
+  if (args[0] === '--selftest') process.exit(selftest());
+  if (!args.length) { console.error('нужен раунд: имя (runs/<имя>) или путь; либо --selftest'); process.exit(2); }
+  for (const a of args) gradeRound(isAbsolute(a) ? a : join(here, 'runs', a));
+}

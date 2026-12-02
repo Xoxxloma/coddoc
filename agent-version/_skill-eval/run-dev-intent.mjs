@@ -24,6 +24,8 @@
 // _cost.txt, _meta.json, _changed.txt (если прогон менял файлы песочницы). Отказ API, ошибка или обрыв без ответа —
 // _api-failure.txt и без answer.md: «не измерено». Прогон с непустым answer.md при повторном запуске пропускается.
 // Оценка — grade-dev-intent.mjs, после того как закончились все прогоны.
+// Песочницу, вызов и запуск claude отсюда берёт и раннер диалога run-dev-intent-chat.mjs (импорт; main — только при
+// прямом запуске этого файла).
 
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
@@ -33,15 +35,15 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { modelId } from './model-id.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const skillSrc = join(here, '..', 'dev-intent');
-const repairySrc = process.env.REPAIRY_SRC ?? 'C:/Users/Konstantin/projects/repairy';
+export const here = dirname(fileURLToPath(import.meta.url));
+export const skillSrc = join(here, '..', 'dev-intent');
+export const repairySrc = process.env.REPAIRY_SRC ?? 'C:/Users/Konstantin/projects/repairy';
 const LIST = join(here, 'fixtures', 'DS-REPAIRY', 'repairy-files.txt');
 const HEAD = '29d486e';
-const TIMEOUT = Number(process.env.DI_TIMEOUT ?? 900) * 1000;
-const CONC = Number(process.env.DI_CONC ?? 3);
+export const TIMEOUT = Number(process.env.DI_TIMEOUT ?? 900) * 1000;
+export const CONC = Number(process.env.DI_CONC ?? 3);
 
-const CASES = {
+export const CASES = {
   'DI-ENUM': { key: 'RPR-301', a: 'repairy-web', b: null },
   'DI-STALE': { key: 'RPR-302', a: 'repairy-api', b: null },
   'DI-BTSPEC': { key: 'RPR-303', a: 'repairy-web', b: 'repairy-api' },
@@ -50,13 +52,13 @@ const CASES = {
 const REPOS = { 'repairy-web': ['apps/web/', 'packages/shared/'], 'repairy-api': ['apps/api/', 'packages/shared/'] };
 // Метки текста плана и ключа: ни одна не должна встретиться в песочнице.
 const KEY_MARKS = ['PLAN-DEV-INTENT', 'Критерии зелёного', 'Верные утверждения', 'Не расхождение', 'Попадание E1', 'Попадание S1', '| главный |'];
-const API_FAIL = /API Error|Request not allowed|Please run \/login|Credit balance|rate limit|session limit|usage limit|hit your .*limit|Overloaded/i;
+export const API_FAIL = /API Error|Request not allowed|Please run \/login|Credit balance|rate limit|session limit|usage limit|hit your .*limit|Overloaded/i;
 
-const slash = (p) => String(p).replace(/\\/g, '/');
+export const slash = (p) => String(p).replace(/\\/g, '/');
 
 // ---------------------------------------------------------------- песочница
 
-function walk(dir, base = dir, out = []) {
+export function walk(dir, base = dir, out = []) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
     if (e.isDirectory()) walk(p, base, out);
@@ -68,14 +70,14 @@ function walk(dir, base = dir, out = []) {
 const hashOf = (p) => createHash('sha1').update(readFileSync(p)).digest('hex');
 
 /** Снимок дерева: путь → хэш; `.claude` не считается. */
-function snapshot(dir) {
+export function snapshot(dir) {
   const out = {};
   for (const rel of walk(dir)) if (!rel.split('/').includes('.claude')) out[rel] = hashOf(join(dir, ...rel.split('/')));
   return out;
 }
-const diffSnap = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]).sort();
+export const diffSnap = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]).sort();
 
-function seed(ws, id) {
+export function seed(ws, id) {
   const list = readFileSync(LIST, 'utf8').split(/\r?\n/).filter(Boolean);
   for (const [repo, prefixes] of Object.entries(REPOS)) {
     for (const rel of list.filter((r) => prefixes.some((p) => r.startsWith(p)))) {
@@ -90,7 +92,7 @@ function seed(ws, id) {
 }
 
 /** Караул песочницы: только засев, скилл — снимок, ни плана, ни ключа. Возвращает список нарушений. */
-function guard(ws, id, snap) {
+export function guard(ws, id, snap) {
   const c = CASES[id];
   const bad = [];
   const list = new Set(readFileSync(LIST, 'utf8').split(/\r?\n/).filter(Boolean));
@@ -124,7 +126,7 @@ function guard(ws, id, snap) {
 
 /** Вызов — как в таблице плана, пути — абсолютные пути песочницы. Строка песочницы — в системный промпт, не в
  *  сообщение: после слэш-команды она стала бы аргументами скилла, а Шаг 0 их разбирает. */
-function promptOf(ws, id) {
+export function promptOf(ws, id) {
   const c = CASES[id];
   const spec = slash(join(ws, 'specs', 'coddoc', c.key, 'technical_specification.md'));
   const call = `/dev-intent ${spec}${c.b ? ` ${c.b}=${slash(join(ws, c.b))}` : ''}`;
@@ -136,7 +138,7 @@ function promptOf(ws, id) {
 // ---------------------------------------------------------------- запуск
 
 /** claude.exe: `CLAUDE_BIN`, иначе по PATH — сам exe или exe из обёртки npm `claude.cmd`. */
-function claudeBin() {
+export function claudeBin() {
   if (process.env.CLAUDE_BIN) return process.env.CLAUDE_BIN;
   if (process.platform !== 'win32') return 'claude';
   for (const dir of (process.env.PATH ?? '').split(';').filter(Boolean)) {
@@ -149,9 +151,11 @@ function claudeBin() {
   throw new Error('claude.exe не найден в PATH — задай CLAUDE_BIN');
 }
 
-function runClaude(bin, cwd, prompt, system, model, out) {
+/** Один вызов `claude -p`. `sid` — продолжить эту сессию (`--resume`, ходы диалога); `stream`/`stderr` — имена файлов
+ *  потока и stderr в `out`. */
+export function runClaude(bin, cwd, prompt, system, model, out, { sid = null, stream = 'stream.jsonl', stderr = '_stderr.log' } = {}) {
   return new Promise((done) => {
-    const p = spawn(bin, ['-p', '--model', model, '--permission-mode', 'bypassPermissions', '--output-format', 'stream-json', '--verbose',
+    const p = spawn(bin, ['-p', ...(sid ? ['--resume', sid] : []), '--model', model, '--permission-mode', 'bypassPermissions', '--output-format', 'stream-json', '--verbose',
       '--append-system-prompt', system],
       { cwd, env: process.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     const so = [], se = [];
@@ -160,8 +164,8 @@ function runClaude(bin, cwd, prompt, system, model, out) {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
-      writeFileSync(join(out, 'stream.jsonl'), Buffer.concat(so));
-      writeFileSync(join(out, '_stderr.log'), Buffer.concat(se));
+      writeFileSync(join(out, stream), Buffer.concat(so));
+      writeFileSync(join(out, stderr), Buffer.concat(se));
       done(code);
     };
     p.stdout.on('data', (d) => so.push(d));
@@ -173,7 +177,7 @@ function runClaude(bin, cwd, prompt, system, model, out) {
   });
 }
 
-const events = (path) => (existsSync(path) ? readFileSync(path, 'utf8').split(/\r?\n/) : [])
+export const events = (path) => (existsSync(path) ? readFileSync(path, 'utf8').split(/\r?\n/) : [])
   .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
 
 /** answer.md — текст последнего result; отказ или пустой ответ → _api-failure.txt. Возвращает цену. */
@@ -197,7 +201,7 @@ function extract(out, code) {
 
 // ---------------------------------------------------------------- раунд
 
-function repairyHead() {
+export function repairyHead() {
   try {
     const head = execFileSync('git', ['-C', repairySrc, 'rev-parse', '--short=7', 'HEAD'], { encoding: 'utf8' }).trim();
     const dirty = execFileSync('git', ['-C', repairySrc, 'status', '--porcelain', '--', 'apps/web', 'apps/api', 'packages/shared'], { encoding: 'utf8' }).trim();
@@ -332,4 +336,9 @@ async function main() {
   console.log(`оценка: node ${slash(join(here, 'grade-dev-intent.mjs'))} ${slash(roundDir)}`);
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+/** Файл запущен напрямую, а не импортирован (пути — без 8.3 и регистра диска). */
+export const isMain = (url) => {
+  try { return !!process.argv[1] && realpathSync.native(process.argv[1]).toLowerCase() === realpathSync.native(fileURLToPath(url)).toLowerCase(); } catch { return false; }
+};
+
+if (isMain(import.meta.url)) main().catch((e) => { console.error(e); process.exit(1); });

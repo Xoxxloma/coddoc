@@ -1,0 +1,6 @@
+раунд: C:/Users/Konstantin/projects/product-skills/agent-version/_skill-eval/runs/2026-12-02-di-chat-pilot
+модель: claude-sonnet-5; прогонов на кейс: 1; кейсы: DI-ENUM, DI-STALE, DI-BTSPEC, DI-CLEAN; параллельно: 3; таймаут хода: 900 с
+диалог: потолок 12 ходов; двойник — №2 «Это уточню, давай дальше.», прочие «Делаем первым вариантом.», после 8 вопросов «Хватит, собирай интент.», без вопроса «Продолжай.» (второй подряд — стоп)
+repairy: C:/Users/Konstantin/projects/repairy, HEAD 29d486e ✓
+песочницы: C:/Users/Konstantin/AppData/Local/Temp/dev-intent-chat/2026-12-02-di-chat-pilot
+claude: C:/Users/Konstantin/AppData/Roaming/npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe
