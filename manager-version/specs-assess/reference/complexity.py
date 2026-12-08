@@ -4,7 +4,10 @@
 или, у цитаты от QUOTE_MIN_FUZZY знаков, когда не меньше QUOTE_MATCH_SHARE её длины совпадает с одной строкой одним
 куском — модель изредка ошибается в окончании слова, а выдуманная цитата так не совпадёт. Цитата нашлась только в
 унаследованном от родителя эпика — пункт засчитан родителю. Повторы склеиваются по имени пункта, без имени — по
-цитате. Корзины признаков и пороги классов — из params.json, раздел complexity.
+цитате. Взаимодействия с одним "change", которое есть в тексте документа, — одно изменение в нескольких местах: в
+счёт идёт один раз, остальные места — в excluded как repeated; стыки и изменения полей склеиваются так же, одной
+группой. "change" стыка, который называет сам стык (его путь, с методом или без), склейку по пути не даёт: такой стык
+отличается методом и путём. Корзины признаков и пороги классов — из params.json, раздел complexity.
 
 У признака в выходе — значение, балл и excluded: что не засчитано и почему, с цитатой. Как findings у качества,
 пишется то, что снизило счёт. Спека багфикса или мелкой правки получает класс 1 без подсчёта признаков, если в
@@ -27,17 +30,15 @@ import sheets  # noqa: E402
 SIMPLE_CHANGES = {"багфикс": "bugfix", "мелкая правка": "change_request"}  # тип изменения из выписки → simple_change
 CHANGE_REQUEST = "change_request.md"
 TITLES = {
-    "B1": "Сценарии приёмки", "B2": "Роли", "B3": "Бизнес-объекты", "B4": "Границы объёма", "B5": "Разрез на части",
-    "C1": "Сервисы", "C2": "Взаимодействия", "C3": "Контракт", "C4": "Ошибки", "C5": "Данные", "C6": "Состояния экрана",
-    "C7": "Доступ и НФТ", "C8": "Выкат и откат", "C9": "Подтверждённые факты",
+    "B1": "Сценарии приёмки", "B2": "Роли", "B3": "Бизнес-объекты", "B5": "Разрез на части",
+    "C2": "Взаимодействия", "C3": "Контракт", "C4": "Ошибки", "C5": "Данные", "C6": "Состояния экрана",
 }
-FACTORS = {"bt": ("B1", "B2", "B3", "B4", "B5"), "spec": ("C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9")}
-CHECKS_MAX = 3  # C5 и C8 — не больше 3 баллов
-NFR_SECTIONS = 5  # C7: разделов доступа и НФТ в шаблоне спеки пять
+FACTORS = {"bt": ("B1", "B2", "B3", "B5"), "spec": ("C2", "C3", "C4", "C5", "C6")}
+DATA_MAX = 3  # C5 — не больше 3 баллов
 OBJECT_WEIGHTS = {"new": 2, "changed": 1}  # B3: новый объект — 2, изменённый или задействованный — 1, неизменный — 0
 CONSUMPTION = "consumption"  # C2: потребление существующего — 1, новое взаимодействие и изменение — 2
 # Почему пункт не засчитан — excluded[].reason.
-NOT_FOUND, INHERITED, UNCHANGED, SINGLE_SERVICE = "not_found", "inherited", "unchanged", "single_service"
+NOT_FOUND, INHERITED, UNCHANGED, REPEATED = "not_found", "inherited", "unchanged", "repeated"
 QUOTE_MAX = 300
 
 
@@ -123,6 +124,11 @@ class Quotes:
                 kept.append(item)
         return kept, unique([entry for identity, why, item in rejected if identity not in seen for entry in excluded(why, item)])
 
+    def change_key(self, item: dict) -> str | None:
+        """Ключ склейки мест одного изменения: "change" пункта, если это имя есть в своём тексте документа; иначе None."""
+        change = normalize(str(item.get("change") or ""))
+        return braces(change) if change and change in self.own_text else None
+
     def flag(self, value) -> tuple[bool, list[dict]]:
         """Проверка «да / нет» → (засчитана, excluded). «Да» засчитывается только с цитатой в своём тексте."""
         if not isinstance(value, dict) or value.get("yes", value.get("needed")) is not True:
@@ -131,13 +137,39 @@ class Quotes:
         return why is None, excluded(why, value) if why else []
 
 
+def braces(text: str) -> str:
+    """Имена параметров пути не различаются: {id} и {orderId} — один параметр."""
+    return re.sub(r"{[^}]*}", "{}", text)
+
+
 def contract_key(item: dict) -> str:
     """Один стык — один раз: метод и путь без параметров запроса, имена параметров пути не различаются.
     Пути нет (стык ещё к валидации) — стык отличается цитатой."""
     path = re.sub(r"[?#].*$", "", str(item.get("path") or "").strip().strip("`"))
     if not path:
         return "|".join(Quotes.parts(item))
-    return f"{str(item.get('method', '')).upper()} {re.sub(r'{[^}]*}', '{}', path)}"
+    return f"{str(item.get('method', '')).upper()} {braces(path)}"
+
+
+def by_change(items: list[dict], quotes: Quotes, own=None) -> tuple[list[list[dict]], list[dict]]:
+    """Засчитанные пункты → (группы, excluded): пункты с одним ключом change_key — одно изменение в нескольких местах,
+    одна группа; пункт без ключа — группа сам по себе. own(item) — свой ключ стыка («метод путь»): "change", который
+    называет сам стык (путь с методом или без), заменяется им. Места группы после первого — в excluded как repeated."""
+    groups, by_key = [], {}
+    for item in items:
+        key = quotes.change_key(item)
+        if own:
+            mine = braces(normalize(own(item)))
+            named = braces(normalize(str(item.get("change") or "")))
+            if named and named in (mine, mine.split(" ", 1)[-1]):
+                key = mine
+        if key in by_key:
+            by_key[key].append(item)
+            continue
+        groups.append([item])
+        if key:
+            by_key[key] = groups[-1]
+    return groups, unique([entry for group in groups for item in group[1:] for entry in excluded(REPEATED, item)])
 
 
 def complexity_class(points: int, thresholds, simple_change: str | None) -> int:
@@ -162,38 +194,28 @@ def bt_factors(items: dict, quotes: Quotes, cfg: dict) -> list[dict]:
     objects_out += [entry for item, weight in zip(objects, weights) if not weight for entry in excluded(UNCHANGED, item)]
     return [counted("B1", quotes.sort(items.get("scenarios")), buckets), counted("B2", quotes.sort(items.get("roles")), buckets),
             factor("B3", sum(weights), bucket(sum(weights), buckets["B3"]), unique(objects_out)),
-            counted("B4", quotes.sort(items.get("out_of_scope")), buckets), counted("B5", quotes.sort(items.get("parts")), buckets)]
+            counted("B5", quotes.sort(items.get("parts")), buckets)]
 
 
 def spec_factors(items: dict, quotes: Quotes, cfg: dict) -> list[dict]:
     buckets = params.complexity_buckets(cfg)
-    services, services_out = quotes.sort(items.get("services"))
     interactions, interactions_out = quotes.sort(items.get("interactions"))
-    interaction_value = sum(1 if str(item.get("kind")) == CONSUMPTION else 2 for item in interactions)
+    interactions, repeated = by_change(interactions, quotes)  # у группы вес её самого весомого места
+    interaction_value = sum(max(1 if str(item.get("kind")) == CONSUMPTION else 2 for item in group) for group in interactions)
+    interactions_out = unique(interactions_out + repeated)
     contracts, contracts_out = quotes.sort(items.get("contracts"), key=contract_key)
     fields, fields_out = quotes.sort(items.get("field_changes"))
+    places, places_repeated = by_change(contracts + fields, quotes, own=contract_key)  # стык и поле одного изменения — раз
+    contract_value = len(places)
     entities, entities_out = quotes.sort(items.get("data_entities"))
     migration, migration_out = quotes.flag(items.get("ddl_migration"))
-    zones, zones_out = quotes.sort(items.get("access_nfr"), key=lambda item: normalize(str(item.get("section"))))
-    release = items.get("release") if isinstance(items.get("release"), dict) else {}
-    checks, checks_out = 0, []
-    for name in ("rollout_order", "rollback_plan", "presetup_open"):
-        yes, out = quotes.flag(release.get(name))
-        if yes and name == "rollout_order" and len(services) < 2:  # порядок выката считается, когда сервисов больше одного
-            yes, out = False, excluded(SINGLE_SERVICE, release[name])
-        checks += yes
-        checks_out += out
-    data_points = min(CHECKS_MAX, bucket(len(entities), buckets["C5"]) + migration)  # миграция — плюс 1 к баллу
-    nfr = min(NFR_SECTIONS, len(zones))
-    return [factor("C1", len(services), bucket(len(services), buckets["C1"]), services_out),
-            factor("C2", interaction_value, bucket(interaction_value, buckets["C2"]), interactions_out),
-            counted("C3", (contracts + fields, unique(contracts_out + fields_out)), buckets),
+    data_points = min(DATA_MAX, bucket(len(entities), buckets["C5"]) + migration)  # миграция — плюс 1 к баллу
+    return [factor("C2", interaction_value, bucket(interaction_value, buckets["C2"]), interactions_out),
+            factor("C3", contract_value, bucket(contract_value, buckets["C3"]),
+                   unique(contracts_out + fields_out + places_repeated)),
             counted("C4", quotes.sort(items.get("errors")), buckets),
             factor("C5", len(entities) + migration, data_points, unique(entities_out + migration_out)),
-            counted("C6", quotes.sort(items.get("ui_states")), buckets),
-            factor("C7", nfr, bucket(nfr, buckets["C7"]), zones_out),
-            factor("C8", checks, min(CHECKS_MAX, checks), unique(checks_out)),
-            counted("C9", quotes.sort(items.get("confirmed_facts")), buckets)]
+            counted("C6", quotes.sort(items.get("ui_states")), buckets)]
 
 
 def simple_change(path: str, items: dict, quotes: Quotes) -> str | None:
