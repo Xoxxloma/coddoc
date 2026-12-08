@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Контракт выхода specs-quality/10: схема и правила, которые схемой не выразить.
+"""Контракт выхода specs-quality/11: схема и правила, которые схемой не выразить.
 
     python3 contract.py <документ>.quality.json   # «OK» или список нарушений, код выхода 1
     python3 contract.py --selftest                # пример и кейсы проходят, испорченные копии — нет
@@ -29,7 +29,7 @@ import sheets  # noqa: E402
 SCHEMA_PATH = os.path.join(HERE, "specs-quality.schema.json")
 EXAMPLE_PATH = os.path.join(HERE, "specs-quality.example.json")
 CASES_PATH = os.path.join(HERE, "specs-quality.cases.json")  # документы разных видов и случаев — для --selftest
-FORMAT = "specs-quality/10"
+FORMAT = "specs-quality/11"
 
 KNOWN_KEYWORDS = {
     "$schema", "$id", "title", "description", "$defs", "$ref", "type", "enum", "const",
@@ -525,7 +525,7 @@ def selftest():
         ("quote_found: true", part_spec, lambda d: doc(d)["findings"][0].update(quote_found=True), "ожидалось false"),
         ("н/п строкой с опечаткой", bug_spec, lambda d: doc(d)["criteria"].update(security="н.п"), "ожидался тип number"),
         ("поле старого формата", good_bt, lambda d: d.update(documents=[]), "лишнее поле «documents»"),
-        ("старая версия формата", good_bt, lambda d: d.update(schema="specs-quality/9"), 'ожидалось "specs-quality/10"'),
+        ("старая версия формата", good_bt, lambda d: d.update(schema="specs-quality/10"), 'ожидалось "specs-quality/11"'),
         ("нет repo", good_bt, lambda d: doc(d).pop("repo"), "нет поля «repo»"),
         ("structure_pct документа", good_spec, lambda d: doc(d).update(structure_pct=90), "structure_pct 90, по structure_missing 96"),
         ("время без пояса", good_bt, lambda d: d.update(generated_at="2026-10-28T15:00:00"), "часовым поясом"),

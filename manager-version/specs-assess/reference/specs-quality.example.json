@@ -1,5 +1,5 @@
 {
- "schema": "specs-quality/10", "generated_at": "2026-10-28T15:00:00Z",
+ "schema": "specs-quality/11", "generated_at": "2026-10-28T15:00:00Z",
  "params": {"below_pct": 50, "structure_min_missing": 6, "weights": {"traceability": 1, "data_model": 1, "security": 1, "impact": 1, "interfaces": 1, "consistency": 1}, "structure_weight": 1, "complexity": {"buckets": {"C2": [1, 3, 6], "C3": [3, 7, 13], "C4": [1, 3, 6], "C5": [1, 3], "C6": [1, 5, 9]}, "class_thresholds": [4, 7, 10, 13]}},
  "document": {"path": "coddoc/PRJ-105/technical_specification.md", "repo": "service-a", "kind": "spec", "key": "PRJ-105", "feature": "расчёт сметы", "author": null, "template_version": null, "source": null,
   "scored": true, "pct": 44, "sum": 3.09, "max": 7,

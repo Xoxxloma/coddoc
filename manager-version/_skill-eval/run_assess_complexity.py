@@ -6,7 +6,7 @@
 
 Документы — complexity-docs/<документ>/ (target.txt — какой файл оценивать). На прогон — песочница с копией coddoc/ и
 скилла в .claude/skills/specs-assess; субагент получает задание словами SKILL.md (шаг 2) и только Read, Glob, Grep.
-Итог — runs/complexity/<out>/<документ>/run-<n>/result.json: выход merge (specs-quality/10), цена, время.
+Итог — runs/complexity/<out>/<документ>/run-<n>/result.json: выход merge (specs-quality/11), цена, время.
 --compare: класс и баллы признаков рядом с прогонами пилота analyst-complexity (тот же документ, score.py).
 """
 
@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -43,6 +44,44 @@ def subagent_prompt(task_path: str) -> str:
     return prompt.replace("`<работа>/<task>`", task_path)
 
 
+def run_cli(command: list[str], cwd: str, out_path: str, timeout: int = 1200) -> tuple[str, str]:
+    """claude -p с выходом в файл: ответ забираем, как только в файле целый JSON, и гасим процесс с детьми. Сам он после
+    ответа висит минутами (что-то в окружении держит его и трубу), поэтому выхода не ждём. Возвращает stdout и stderr."""
+    err_path = out_path + ".err"
+    with open(out_path, "wb") as out, open(err_path, "wb") as err:
+        proc = subprocess.Popen(command, cwd=cwd, stdout=out, stderr=err)
+        deadline = time.time() + timeout
+        while proc.poll() is None and time.time() < deadline and not complete_json(out_path):
+            time.sleep(2)
+        if proc.poll() is None:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+            else:
+                proc.kill()
+            proc.wait(timeout=30)
+    with open(out_path, encoding="utf-8") as handle, open(err_path, encoding="utf-8", errors="replace") as errors:
+        return handle.read(), errors.read()
+
+
+def complete_json(path: str) -> bool:
+    """В файле уже целый JSON-ответ CLI: --output-format json пишет его одним куском в конце."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return isinstance(json.load(handle), dict)
+    except (ValueError, OSError):
+        return False
+
+
+def run_script(args: list[str], cwd: str, timeout: int = 300) -> str:
+    """Скрипт скилла (collect, merge): вывод и ошибки — в файл, stdin пустой. Через трубу capture_output процесс при
+    нескольких параллельных прогонах не возвращает управление, хотя работу уже сделал. Возвращает вывод и ошибки."""
+    with tempfile.TemporaryFile() as out:
+        subprocess.run([sys.executable, "-I", *args], cwd=cwd, stdout=out, stderr=subprocess.STDOUT,
+                       stdin=subprocess.DEVNULL, timeout=timeout)
+        out.seek(0)
+        return out.read().decode("utf-8", errors="replace")
+
+
 def one_run(doc: str, number: int, model: str, out: str) -> str:
     kind, path, _folder = task(doc)
     run_dir = os.path.join(RUNS, out, doc, f"run-{number}")
@@ -54,39 +93,33 @@ def one_run(doc: str, number: int, model: str, out: str) -> str:
     os.makedirs(os.path.join(ws, ".git"))
     skill = os.path.join(ws, ".claude", "skills", "specs-assess")
     shutil.copytree(SKILL, skill, ignore=shutil.ignore_patterns("__pycache__"))
-    python = [sys.executable, "-I"]
-    done = subprocess.run(python + [os.path.join(skill, "reference", "collect.py"), "--input", path], cwd=ws,
-                          capture_output=True, encoding="utf-8")
-    work = next((line.split(": ", 1)[1] for line in done.stdout.splitlines() if line.startswith("Работа: ")), None)
+    collected = run_script([os.path.join(skill, "reference", "collect.py"), "--input", path], ws)
+    work = next((line.split(": ", 1)[1] for line in collected.splitlines() if line.startswith("Работа: ")), None)
     if not work:
-        return f"{doc} run-{number}: collect не дал работу: {done.stdout} {done.stderr}"
+        return f"{doc} run-{number}: collect не дал работу: {collected}"
     with open(os.path.join(work, "collect.json"), encoding="utf-8") as handle:
         meta = json.load(handle)["documents"][0]
     started = time.time()
     command = [claude_exe(), "-p", subagent_prompt(os.path.join(work, meta["task"])), "--model", model,
                "--allowedTools", *ALLOWED_TOOLS, "--disallowedTools", *DENIED_TOOLS, "--output-format", "json",
                "--no-session-persistence"]
-    cli = subprocess.run(command, cwd=ws, capture_output=True, encoding="utf-8", timeout=1200)
-    with open(os.path.join(run_dir, "cli.json"), "w", encoding="utf-8") as handle:
-        handle.write(cli.stdout)
+    stdout, stderr = run_cli(command, ws, os.path.join(run_dir, "cli.json"))
     try:
-        answer = json.loads(cli.stdout)
+        answer = json.loads(stdout)
     except json.JSONDecodeError:
-        return f"{doc} run-{number}: ответ CLI не JSON: {cli.stderr[:200]}"
+        return f"{doc} run-{number}: ответ CLI не JSON: {stderr[:200]}"
     with open(os.path.join(work, meta["answer"]), "w", encoding="utf-8") as handle:
         handle.write(answer.get("result") or "")
-    check = subprocess.run(python + [os.path.join(skill, "reference", "merge.py"), "--work", work, "--check"], cwd=ws,
-                           capture_output=True, encoding="utf-8").stdout
-    merged = subprocess.run(python + [os.path.join(skill, "reference", "merge.py"), "--work", work], cwd=ws,
-                            capture_output=True, encoding="utf-8")
+    check = run_script([os.path.join(skill, "reference", "merge.py"), "--work", work, "--check"], ws)
+    merged = run_script([os.path.join(skill, "reference", "merge.py"), "--work", work], ws)
     output_path = os.path.join(ws, meta["output"])
     output = json.load(open(output_path, encoding="utf-8")) if os.path.exists(output_path) else None
     result = {"cost_usd": answer.get("total_cost_usd"), "seconds": round(time.time() - started), "model": model,
-              "check": check, "merge": merged.stdout + merged.stderr, "output": output}
+              "check": check, "merge": merged, "output": output}
     with open(os.path.join(run_dir, "result.json"), "w", encoding="utf-8") as handle:
         json.dump(result, handle, ensure_ascii=False, indent=1)
     if output is None:
-        return f"{doc} run-{number}: merge не записал итог: {merged.stdout[-300:]}"
+        return f"{doc} run-{number}: merge не записал итог: {merged[-300:]}"
     complexity = output["document"]["complexity"]
     return (f"{doc} run-{number}: {result['seconds']} с, ${result['cost_usd'] or 0:.2f}, качество {output['document'].get('pct')}, "
             f"класс {complexity.get('class', '—')}")

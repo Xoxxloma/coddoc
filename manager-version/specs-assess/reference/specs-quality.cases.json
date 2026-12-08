@@ -1,5 +1,5 @@
 {
- "_about": "Документы разных видов и случаев для contract.py --selftest: каждый оборачивается в выход specs-quality/10 с параметрами своего вида. Не пример выхода — пример лежит в specs-quality.example.json.",
+ "_about": "Документы разных видов и случаев для contract.py --selftest: каждый оборачивается в выход specs-quality/11 с параметрами своего вида. Не пример выхода — пример лежит в specs-quality.example.json.",
  "generated_at": "2026-10-28T15:00:00Z",
  "params": {"below_pct": 50, "structure_min_missing": {"bt": 5, "spec": 6},
   "weights": {"bt": {"necessity": 1, "entities": 1, "unambiguity": 1, "verifiability": 1, "actors": 1, "scope": 1, "consistency": 1},
@@ -32,7 +32,8 @@
    "volume": {"sheets": 4.2, "chars": 7560, "illustrations": 1},
    "complexity": {"scored": true, "class": 3, "points": 7, "simple_change": null, "debt": 2, "factors": [
     {"id": "C2", "title": "Взаимодействия", "value": 5, "points": 2, "excluded": []},
-    {"id": "C3", "title": "Контракт", "value": 3, "points": 1, "excluded": []},
+    {"id": "C3", "title": "Контракт", "value": 3, "points": 1, "excluded": [
+      {"reason": "repeated", "quote": "поле приоритета в ответе списка заявок"}]},
     {"id": "C4", "title": "Ошибки", "value": 2, "points": 1, "excluded": []},
     {"id": "C5", "title": "Данные", "value": 2, "points": 2, "excluded": []},
     {"id": "C6", "title": "Состояния экрана", "value": 4, "points": 1, "excluded": []}

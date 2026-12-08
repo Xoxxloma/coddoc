@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "specs-quality/10",
+  "$id": "specs-quality/11",
   "title": "Оценка одного документа — бизнес-требований или тех-спеки: качество, объём и сложность",
   "description": "Один документ — один файл <имя документа>.quality.json рядом с ним. Баллы и находки с цитатами даёт модель по рубрике; балл полноты структуры, суммы, проценты, подсветку и происхождение считает скрипт merge. Правила, которые схемой не выразить (суммы, балл полноты структуры, шкала балла, причины подсветки, находки ровно у сниженных критериев, веса того же вида), проверяет contract.py. Объём (листы, знаки, иллюстрации) считает скрипт по тексту документа; пункты признаков сложности с цитатами выписывает модель, цитаты сверяет, баллы признаков, класс и долг считает скрипт; что не засчитано — в excluded признака с причиной и цитатой. Сумму баллов, класс и состав признаков проверяет contract.py. Сводку по автору собирает дашборд: Σ sum / Σ max, разделы структуры — по structure_missing.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "generated_at", "params", "document"],
   "properties": {
-    "schema": {"const": "specs-quality/10"},
+    "schema": {"const": "specs-quality/11"},
     "generated_at": {"type": "string", "format": "date-time"},
     "params": {"$ref": "#/$defs/params"},
     "document": {"$ref": "#/$defs/document"}
@@ -186,7 +186,7 @@
       "properties": {
         "id": {"enum": ["B1", "B2", "B3", "B5", "C2", "C3", "C4", "C5", "C6"]},
         "title": {"description": "Название признака по методике.", "type": "string", "minLength": 1},
-        "value": {"description": "Сколько засчитано: число пунктов; у B3 — сумма весов объектов (новый 2, задействованный 1), у C2 — взаимодействий (потребление 1, новое и изменение 2), у C5 — сущности плюс 1 за миграцию схемы.", "type": "integer", "minimum": 0},
+        "value": {"description": "Сколько засчитано: число пунктов; у B3 — сумма весов объектов (новый 2, задействованный 1), у C2 — взаимодействий (потребление 1, новое и изменение 2; места одного изменения — один раз), у C3 — стыков и полей (места одного изменения — один раз), у C5 — сущности плюс 1 за миграцию схемы.", "type": "integer", "minimum": 0},
         "points": {"description": "Балл признака в класс: корзина params.complexity.buckets; у C5 — корзина сущностей плюс 1 за миграцию; не больше 3.", "type": "integer", "minimum": 0, "maximum": 3},
         "excluded": {"description": "Что модель выписала, а в счёт не вошло; пусто — засчитано всё.", "type": "array", "items": {"$ref": "#/$defs/complexity_excluded"}}
       }
@@ -196,8 +196,8 @@
       "additionalProperties": false,
       "required": ["reason", "quote"],
       "properties": {
-        "reason": {"description": "not_found — цитаты нет в тексте документа; inherited — она только в унаследованном от родителя, засчитана ему; unchanged — у B3 объект не меняется, вес 0.",
-                   "enum": ["not_found", "inherited", "unchanged"]},
+        "reason": {"description": "not_found — цитаты нет в тексте документа; inherited — она только в унаследованном от родителя, засчитана ему; unchanged — у B3 объект не меняется, вес 0; repeated — у C2 и C3 ещё одно место уже засчитанного изменения.",
+                   "enum": ["not_found", "inherited", "unchanged", "repeated"]},
         "quote": {"description": "Цитата пункта, как её дала модель; цитаты нет — имя пункта.", "type": "string", "minLength": 1, "maxLength": 300}
       }
     },
