@@ -11,7 +11,8 @@
 Наследство. Ребёнок эпика не получает в счёт то, что взял у родителя:
 - БТ — строки, дословно совпавшие с БТ эпика (файл из поля `source:` YAML-шапки): разбиение эпика копирует ребёнку
   разделы, требования и сценарии, и эта работа засчитана эпику;
-- спека — блок под заголовком с пометкой `depends-on #0`: контракт, спроектированный в спеке узла-фундамента.
+- спека — блок под заголовком с пометкой `🔵#0` (прежняя форма — `depends-on #0`): контракт, спроектированный в спеке
+  узла-фундамента.
 Заголовки, ограждения кода, разделители и первые строки таблиц остаются всегда: без них ломаются разделы, блоки
 кода и таблицы.
 
@@ -28,7 +29,7 @@ from urllib.parse import unquote
 PIPELINE_DOCUMENTS = frozenset({"business_requirements.md", "technical_specification.md", "bug_report.md",
                                 "change_request.md", "decomposition.md"})
 STAGES_FOLDER = "stages"  # файлы этапов пишет разбиение спеки на этапы
-INHERITED_MARK = "depends-on #0"
+INHERITED_MARKS = ("🔵#0", "depends-on #0")  # пометка наследства от узла-фундамента: код и прежняя форма
 TEMPLATE_VERSION_LABEL = "Версия скилла"
 
 HEADING = re.compile(r"^(#{1,6})\s+\S")
@@ -201,7 +202,7 @@ def without_inherited_blocks(lines: list[str]) -> list[str]:
     heads = [(n, heading_level(line)) for n, line in enumerate(lines) if code[n] and heading_level(line)]
     drop = set()
     for index, (start, level) in enumerate(heads):
-        if INHERITED_MARK in lines[start]:
+        if any(mark in lines[start] for mark in INHERITED_MARKS):
             end = next((n for n, lvl in heads[index + 1:] if lvl <= level), len(lines))
             drop.update(range(start, end))
     return [line for n, line in enumerate(lines) if n not in drop]
