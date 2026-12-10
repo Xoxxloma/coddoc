@@ -1,5 +1,5 @@
 {
- "_about": "Документы разных видов и случаев для contract.py --selftest: каждый оборачивается в выход specs-quality/11 с параметрами своего вида. Не пример выхода — пример лежит в specs-quality.example.json.",
+ "_about": "Документы разных видов и случаев для contract.py --selftest: каждый оборачивается в выход specs-quality/12 с параметрами своего вида. Не пример выхода — пример лежит в specs-quality.example.json.",
  "generated_at": "2026-10-28T15:00:00Z",
  "params": {"below_pct": 50, "structure_min_missing": {"bt": 5, "spec": 6},
   "weights": {"bt": {"necessity": 1, "entities": 1, "unambiguity": 1, "verifiability": 1, "actors": 1, "scope": 1, "consistency": 1},
@@ -16,10 +16,10 @@
    "findings": [],
    "volume": {"sheets": 2.9, "chars": 5200, "illustrations": 1},
    "complexity": {"scored": true, "class": 2, "points": 5, "simple_change": null, "debt": 1, "factors": [
-    {"id": "B1", "title": "Сценарии приёмки", "value": 5, "points": 2, "excluded": []},
-    {"id": "B2", "title": "Роли", "value": 2, "points": 1, "excluded": []},
-    {"id": "B3", "title": "Бизнес-объекты", "value": 3, "points": 2, "excluded": [{"reason": "unchanged", "quote": "Цех: без изменений"}]},
-    {"id": "B5", "title": "Разрез на части", "value": 0, "points": 0, "excluded": []}
+    {"id": "B1", "title": "Сценарии приёмки", "value": 5, "points": 2, "counted": [{"name": "Поверка просрочена", "kind": null, "weight": 1, "quote": "Поверка просрочена — прибор на схеме красный"}, {"name": "Поверка истекает", "kind": null, "weight": 1, "quote": "До конца поверки меньше 7 дней — прибор жёлтый"}, {"name": "Поверка в норме", "kind": null, "weight": 1, "quote": "Поверка действует — цвет прибора не меняется"}, {"name": "Дата поверки не задана", "kind": null, "weight": 1, "quote": "Дата поверки не задана — прибор серый"}, {"name": "Поверку продлили", "kind": null, "weight": 1, "quote": "Поверку продлили — подсветка снимается"}], "excluded": []},
+    {"id": "B2", "title": "Роли", "value": 2, "points": 1, "counted": [{"name": "Метролог", "kind": null, "weight": 1, "quote": "Метролог продлевает поверку"}, {"name": "Мастер цеха", "kind": null, "weight": 1, "quote": "Мастер цеха видит просрочку на схеме"}], "excluded": []},
+    {"id": "B3", "title": "Бизнес-объекты", "value": 3, "points": 2, "counted": [{"name": "Прибор учёта", "kind": "changed", "weight": 1, "quote": "Прибор учёта: добавляется дата поверки"}, {"name": "Подсветка просрочки", "kind": "new", "weight": 2, "quote": "Подсветка просрочки — новый слой схемы"}], "excluded": [{"reason": "unchanged", "quote": "Цех: без изменений"}]},
+    {"id": "B5", "title": "Разрез на части", "value": 0, "points": 0, "counted": [], "excluded": []}
    ]}},
    {"path": "coddoc/PRJ-101/technical_specification.md", "repo": "service-a", "kind": "spec", "key": "PRJ-101", "feature": "просроченная поверка на схеме цеха", "author": "ivanov", "template_version": "1.6.1", "source": "coddoc/PRJ-101/business_requirements.md",
    "scored": true, "pct": 92, "sum": 6.46, "max": 7,
@@ -31,12 +31,12 @@
    ],
    "volume": {"sheets": 4.2, "chars": 7560, "illustrations": 1},
    "complexity": {"scored": true, "class": 3, "points": 7, "simple_change": null, "debt": 2, "factors": [
-    {"id": "C2", "title": "Взаимодействия", "value": 5, "points": 2, "excluded": []},
-    {"id": "C3", "title": "Контракт", "value": 3, "points": 1, "excluded": [
+    {"id": "C2", "title": "Взаимодействия", "value": 5, "points": 2, "counted": [{"name": "Схема цеха → Реестр поверок: статусы", "kind": "new", "weight": 2, "quote": "Схема цеха запрашивает статусы поверки в реестре"}, {"name": "Реестр поверок: событие продления", "kind": "changed", "weight": 2, "quote": "Реестр поверок публикует продление поверки"}, {"name": "Справочник приборов", "kind": "consumption", "weight": 1, "quote": "Список приборов цеха — из справочника приборов"}], "excluded": []},
+    {"id": "C3", "title": "Контракт", "value": 3, "points": 1, "counted": [{"name": "GET /v1/workshops/{id}/devices", "kind": null, "weight": 1, "quote": "GET /v1/workshops/{id}/devices"}, {"name": "EVENT VerificationExtended", "kind": null, "weight": 1, "quote": "Событие VerificationExtended"}, {"name": "verification_status", "kind": null, "weight": 1, "quote": "Поле verification_status в ответе схемы цеха"}], "excluded": [
       {"reason": "repeated", "quote": "поле приоритета в ответе списка заявок"}]},
-    {"id": "C4", "title": "Ошибки", "value": 2, "points": 1, "excluded": []},
-    {"id": "C5", "title": "Данные", "value": 2, "points": 2, "excluded": []},
-    {"id": "C6", "title": "Состояния экрана", "value": 4, "points": 1, "excluded": []}
+    {"id": "C4", "title": "Ошибки", "value": 2, "points": 1, "counted": [{"name": "VERIFICATION_NOT_FOUND", "kind": null, "weight": 1, "quote": "VERIFICATION_NOT_FOUND — у прибора нет записи о поверке"}, {"name": "REGISTRY_UNAVAILABLE", "kind": null, "weight": 1, "quote": "REGISTRY_UNAVAILABLE — реестр поверок не ответил"}], "excluded": []},
+    {"id": "C5", "title": "Данные", "value": 2, "points": 2, "counted": [{"name": "verification", "kind": null, "weight": 1, "quote": "Таблица verification: прибор, дата поверки, срок"}, {"name": "миграция схемы", "kind": null, "weight": 1, "quote": "Миграция: создать таблицу verification"}], "excluded": []},
+    {"id": "C6", "title": "Состояния экрана", "value": 4, "points": 1, "counted": [{"name": "Просрочено", "kind": null, "weight": 1, "quote": "Красный — поверка просрочена"}, {"name": "Истекает", "kind": null, "weight": 1, "quote": "Жёлтый — поверка истекает"}, {"name": "Не задано", "kind": null, "weight": 1, "quote": "Серый — дата поверки не задана"}, {"name": "Ошибка загрузки", "kind": null, "weight": 1, "quote": "Статусы не загрузились — схема без подсветки"}], "excluded": []}
    ]}},
    {"path": "coddoc/PRJ-102/business_requirements.md", "repo": "service-a", "kind": "bt", "key": "PRJ-102", "feature": "заявка на отпуск", "author": null, "template_version": null, "source": null,
    "scored": true, "pct": 88, "sum": 7, "max": 8,
@@ -63,11 +63,11 @@
    ],
    "volume": {"sheets": 2.3, "chars": 4100, "illustrations": 0},
    "complexity": {"scored": true, "class": 2, "points": 4, "simple_change": null, "debt": 0, "factors": [
-    {"id": "C2", "title": "Взаимодействия", "value": 2, "points": 1, "excluded": []},
-    {"id": "C3", "title": "Контракт", "value": 2, "points": 0, "excluded": []},
-    {"id": "C4", "title": "Ошибки", "value": 1, "points": 1, "excluded": []},
-    {"id": "C5", "title": "Данные", "value": 2, "points": 2, "excluded": []},
-    {"id": "C6", "title": "Состояния экрана", "value": 0, "points": 0, "excluded": []}
+    {"id": "C2", "title": "Взаимодействия", "value": 2, "points": 1, "counted": [{"name": "Заявки → Календарь отсутствий", "kind": "new", "weight": 2, "quote": "Одобренная заявка попадает в календарь отсутствий"}], "excluded": []},
+    {"id": "C3", "title": "Контракт", "value": 2, "points": 0, "counted": [{"name": "POST /v1/leave-requests", "kind": null, "weight": 1, "quote": "POST /v1/leave-requests"}, {"name": "GET /v1/leave-requests/{id}", "kind": null, "weight": 1, "quote": "GET /v1/leave-requests/{id}"}], "excluded": []},
+    {"id": "C4", "title": "Ошибки", "value": 1, "points": 1, "counted": [{"name": "LEAVE_OVERLAP", "kind": null, "weight": 1, "quote": "LEAVE_OVERLAP — даты пересекаются с другой заявкой"}], "excluded": []},
+    {"id": "C5", "title": "Данные", "value": 2, "points": 2, "counted": [{"name": "leave_request", "kind": null, "weight": 1, "quote": "Таблица leave_request: сотрудник, даты, статус"}, {"name": "миграция схемы", "kind": null, "weight": 1, "quote": "Миграция: создать таблицу leave_request"}], "excluded": []},
+    {"id": "C6", "title": "Состояния экрана", "value": 0, "points": 0, "counted": [], "excluded": []}
    ]}},
    {"path": "coddoc/PRJ-103/technical_specification.md", "repo": "service-a", "kind": "spec", "key": "PRJ-103", "feature": "двойная отрисовка слоя на карте", "author": "petrova", "template_version": "1.6.1", "source": "coddoc/PRJ-103/bug_report.md",
    "scored": true, "pct": 99, "sum": 3.96, "max": 4,
@@ -81,11 +81,11 @@
    ],
    "volume": {"sheets": 0.7, "chars": 1300, "illustrations": 0},
    "complexity": {"scored": true, "class": 1, "points": 2, "simple_change": "bugfix", "debt": 0, "factors": [
-    {"id": "C2", "title": "Взаимодействия", "value": 2, "points": 1, "excluded": []},
-    {"id": "C3", "title": "Контракт", "value": 0, "points": 0, "excluded": []},
-    {"id": "C4", "title": "Ошибки", "value": 0, "points": 0, "excluded": []},
-    {"id": "C5", "title": "Данные", "value": 0, "points": 0, "excluded": []},
-    {"id": "C6", "title": "Состояния экрана", "value": 2, "points": 1, "excluded": []}
+    {"id": "C2", "title": "Взаимодействия", "value": 2, "points": 1, "counted": [{"name": "Карта → Сервис слоёв: загрузка слоя", "kind": "changed", "weight": 2, "quote": "Карта запрашивает слой один раз при открытии"}], "excluded": []},
+    {"id": "C3", "title": "Контракт", "value": 0, "points": 0, "counted": [], "excluded": []},
+    {"id": "C4", "title": "Ошибки", "value": 0, "points": 0, "counted": [], "excluded": []},
+    {"id": "C5", "title": "Данные", "value": 0, "points": 0, "counted": [], "excluded": []},
+    {"id": "C6", "title": "Состояния экрана", "value": 2, "points": 1, "counted": [{"name": "Слой загружается", "kind": null, "weight": 1, "quote": "Пока слой грузится — индикатор загрузки"}, {"name": "Слой показан", "kind": null, "weight": 1, "quote": "Слой отрисован один раз"}], "excluded": []}
    ]}},
    {"path": "coddoc/PRJ-104/business_requirements.md", "repo": "service-a", "kind": "bt", "key": "PRJ-104", "feature": "согласование смет", "author": "sidorov", "template_version": "1.6.1", "source": null,
    "scored": true, "pct": 87, "sum": 6.94, "max": 8,
@@ -97,10 +97,10 @@
    ],
    "volume": {"sheets": 5.5, "chars": 9900, "illustrations": 2},
    "complexity": {"scored": true, "class": 2, "points": 5, "simple_change": null, "debt": 1, "factors": [
-    {"id": "B1", "title": "Сценарии приёмки", "value": 3, "points": 1, "excluded": [{"reason": "inherited", "quote": "Дано: смета на согласовании — общий случай эпика"}]},
-    {"id": "B2", "title": "Роли", "value": 3, "points": 1, "excluded": [{"reason": "inherited", "quote": "администратор — участник согласования эпика"}]},
-    {"id": "B3", "title": "Бизнес-объекты", "value": 2, "points": 1, "excluded": []},
-    {"id": "B5", "title": "Разрез на части", "value": 3, "points": 2, "excluded": []}
+    {"id": "B1", "title": "Сценарии приёмки", "value": 3, "points": 1, "counted": [{"name": "Смета на согласование", "kind": null, "weight": 1, "quote": "Сметчик отправляет смету на согласование"}, {"name": "Смета согласована", "kind": null, "weight": 1, "quote": "Руководитель участка согласует смету"}, {"name": "Смета возвращена", "kind": null, "weight": 1, "quote": "Смету возвращают с комментарием"}], "excluded": [{"reason": "inherited", "quote": "Дано: смета на согласовании — общий случай эпика"}]},
+    {"id": "B2", "title": "Роли", "value": 3, "points": 1, "counted": [{"name": "Сметчик", "kind": null, "weight": 1, "quote": "Сметчик готовит смету"}, {"name": "Руководитель участка", "kind": null, "weight": 1, "quote": "Руководитель участка согласует"}, {"name": "Финансовый контролёр", "kind": null, "weight": 1, "quote": "Финансовый контролёр утверждает смету выше лимита"}], "excluded": [{"reason": "inherited", "quote": "администратор — участник согласования эпика"}]},
+    {"id": "B3", "title": "Бизнес-объекты", "value": 2, "points": 1, "counted": [{"name": "Маршрут согласования", "kind": "new", "weight": 2, "quote": "Маршрут согласования — новый объект"}], "excluded": []},
+    {"id": "B5", "title": "Разрез на части", "value": 3, "points": 2, "counted": [{"name": "Часть 1: отправка", "kind": null, "weight": 1, "quote": "Часть 1 — отправка сметы на согласование"}, {"name": "Часть 2: согласование", "kind": null, "weight": 1, "quote": "Часть 2 — согласование и возврат"}, {"name": "Часть 3: утверждение", "kind": null, "weight": 1, "quote": "Часть 3 — утверждение выше лимита"}], "excluded": []}
    ]}},
    {"path": "coddoc/PRJ-104/_foundation/technical_specification.md", "repo": "service-a", "kind": "spec", "key": "PRJ-104", "feature": "общий контракт смет", "author": "sidorov", "template_version": "1.6.1", "source": null,
    "scored": true, "pct": 100, "sum": 6, "max": 6,
@@ -112,11 +112,11 @@
    ],
    "volume": {"sheets": 3.5, "chars": 6300, "illustrations": 1},
    "complexity": {"scored": true, "class": 2, "points": 5, "simple_change": null, "debt": 0, "factors": [
-    {"id": "C2", "title": "Взаимодействия", "value": 0, "points": 0, "excluded": []},
-    {"id": "C3", "title": "Контракт", "value": 4, "points": 1, "excluded": []},
-    {"id": "C4", "title": "Ошибки", "value": 3, "points": 2, "excluded": []},
-    {"id": "C5", "title": "Данные", "value": 3, "points": 2, "excluded": []},
-    {"id": "C6", "title": "Состояния экрана", "value": 0, "points": 0, "excluded": []}
+    {"id": "C2", "title": "Взаимодействия", "value": 0, "points": 0, "counted": [], "excluded": []},
+    {"id": "C3", "title": "Контракт", "value": 4, "points": 1, "counted": [{"name": "GET /v1/estimates/{id}", "kind": null, "weight": 1, "quote": "GET /v1/estimates/{id}"}, {"name": "POST /v1/estimates", "kind": null, "weight": 1, "quote": "POST /v1/estimates"}, {"name": "PATCH /v1/estimates/{id}", "kind": null, "weight": 1, "quote": "PATCH /v1/estimates/{id}"}, {"name": "EVENT EstimateApproved", "kind": null, "weight": 1, "quote": "Событие EstimateApproved"}], "excluded": []},
+    {"id": "C4", "title": "Ошибки", "value": 3, "points": 2, "counted": [{"name": "ESTIMATE_NOT_FOUND", "kind": null, "weight": 1, "quote": "ESTIMATE_NOT_FOUND — сметы нет"}, {"name": "ESTIMATE_LOCKED", "kind": null, "weight": 1, "quote": "ESTIMATE_LOCKED — смета на согласовании"}, {"name": "VALIDATION_FAILED", "kind": null, "weight": 1, "quote": "VALIDATION_FAILED — поля сметы не прошли проверку"}], "excluded": []},
+    {"id": "C5", "title": "Данные", "value": 3, "points": 2, "counted": [{"name": "estimate", "kind": null, "weight": 1, "quote": "Таблица estimate"}, {"name": "estimate_line", "kind": null, "weight": 1, "quote": "Таблица estimate_line"}, {"name": "approval", "kind": null, "weight": 1, "quote": "Таблица approval"}], "excluded": []},
+    {"id": "C6", "title": "Состояния экрана", "value": 0, "points": 0, "counted": [], "excluded": []}
    ]}},
    {"path": "coddoc/PRJ-105/technical_specification.md", "repo": "service-a", "kind": "spec", "key": "PRJ-105", "feature": "расчёт сметы", "author": null, "template_version": null, "source": null,
    "scored": true, "pct": 44, "sum": 3.09, "max": 7,
@@ -134,11 +134,11 @@
    ],
    "volume": {"sheets": 1.3, "chars": 2400, "illustrations": 0},
    "complexity": {"scored": true, "class": 1, "points": 1, "simple_change": null, "debt": 0, "factors": [
-    {"id": "C2", "title": "Взаимодействия", "value": 0, "points": 0, "excluded": [{"reason": "not_found", "quote": "вызов сервиса approvals"}]},
-    {"id": "C3", "title": "Контракт", "value": 1, "points": 0, "excluded": []},
-    {"id": "C4", "title": "Ошибки", "value": 0, "points": 0, "excluded": []},
-    {"id": "C5", "title": "Данные", "value": 1, "points": 1, "excluded": []},
-    {"id": "C6", "title": "Состояния экрана", "value": 0, "points": 0, "excluded": []}
+    {"id": "C2", "title": "Взаимодействия", "value": 0, "points": 0, "counted": [], "excluded": [{"reason": "not_found", "quote": "вызов сервиса approvals"}]},
+    {"id": "C3", "title": "Контракт", "value": 1, "points": 0, "counted": [{"name": "GET /v1/estimates/{id}/total", "kind": null, "weight": 1, "quote": "GET /v1/estimates/{id}/total"}], "excluded": []},
+    {"id": "C4", "title": "Ошибки", "value": 0, "points": 0, "counted": [], "excluded": []},
+    {"id": "C5", "title": "Данные", "value": 1, "points": 1, "counted": [{"name": "estimate", "kind": null, "weight": 1, "quote": "добавлено поле total в смету"}], "excluded": []},
+    {"id": "C6", "title": "Состояния экрана", "value": 0, "points": 0, "counted": [], "excluded": []}
    ]}}
  ]
 }
