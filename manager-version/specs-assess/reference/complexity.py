@@ -9,7 +9,8 @@
 группой. "change" стыка, который называет сам стык (его путь, с методом или без), склейку по пути не даёт: такой стык
 отличается методом и путём. Корзины признаков и пороги классов — из params.json, раздел complexity.
 
-У признака в выходе — значение, балл и excluded: что не засчитано и почему, с цитатой. Как findings у качества,
+У признака в выходе — значение, балл, counted и excluded. counted — из каких пунктов сложилось значение: имя, вид,
+вес и цитата; значение — сумма весов. excluded — что не засчитано и почему, с цитатой; как findings у качества,
 пишется то, что снизило счёт. Спека багфикса или мелкой правки получает класс 1 без подсчёта признаков, если в
 запросе на правку не записано, что объём выше порога. Долг — число открытых пунктов, в класс он не входит. Формула
 класса — здесь же: contract.py проверяет ею выход.
@@ -37,6 +38,8 @@ FACTORS = {"bt": ("B1", "B2", "B3", "B5"), "spec": ("C2", "C3", "C4", "C5", "C6"
 DATA_MAX = 3  # C5 — не больше 3 баллов
 OBJECT_WEIGHTS = {"new": 2, "changed": 1}  # B3: новый объект — 2, изменённый или задействованный — 1, неизменный — 0
 CONSUMPTION = "consumption"  # C2: потребление существующего — 1, новое взаимодействие и изменение — 2
+INTERACTION_KINDS = {"new": "new", "change": "changed", CONSUMPTION: CONSUMPTION}  # C2: вид из выписки → counted[].kind
+MIGRATION = "миграция схемы"  # C5: имя пункта миграции в counted
 # Почему пункт не засчитан — excluded[].reason.
 NOT_FOUND, INHERITED, UNCHANGED, REPEATED = "not_found", "inherited", "unchanged", "repeated"
 QUOTE_MAX = 300
@@ -57,6 +60,15 @@ def excluded(reason: str, item: dict) -> list[dict]:
     """Строка excluded: причина и цитата пункта (цитаты нет — его имя); показать нечего — пусто."""
     quote = str(item.get("quote") or item.get("name") or "").strip()[:QUOTE_MAX]
     return [{"reason": reason, "quote": quote}] if quote else []
+
+
+def counted_item(item: dict, weight: int = 1, kind: str | None = None, name: str | None = None) -> dict:
+    """Строка counted: имя пункта (нет — метод и путь стыка, иначе цитата), вид (у B3 и C2, у остальных null), вклад в
+    значение признака и цитата."""
+    quote = str(item.get("quote") or "").strip()[:QUOTE_MAX]
+    path = str(item.get("path") or "").strip().strip("`")
+    title = name or str(item.get("name") or "").strip() or (f"{item.get('method') or ''} {path}".strip() if path else "") or quote
+    return {"name": title[:QUOTE_MAX], "kind": kind, "weight": weight, "quote": quote}
 
 
 def unique(entries: list[dict]) -> list[dict]:
@@ -151,10 +163,11 @@ def contract_key(item: dict) -> str:
     return f"{str(item.get('method', '')).upper()} {braces(path)}"
 
 
-def by_change(items: list[dict], quotes: Quotes, own=None) -> tuple[list[list[dict]], list[dict]]:
+def by_change(items: list[dict], quotes: Quotes, own=None, weight=None) -> tuple[list[list[dict]], list[dict]]:
     """Засчитанные пункты → (группы, excluded): пункты с одним ключом change_key — одно изменение в нескольких местах,
     одна группа; пункт без ключа — группа сам по себе. own(item) — свой ключ стыка («метод путь»): "change", который
-    называет сам стык (путь с методом или без), заменяется им. Места группы после первого — в excluded как repeated."""
+    называет сам стык (путь с методом или без), заменяется им. weight(item) — вес места: первым в группе встаёт самое
+    весомое, оно и засчитано. Места группы после первого — в excluded как repeated."""
     groups, by_key = [], {}
     for item in items:
         key = quotes.change_key(item)
@@ -169,6 +182,9 @@ def by_change(items: list[dict], quotes: Quotes, own=None) -> tuple[list[list[di
         groups.append([item])
         if key:
             by_key[key] = groups[-1]
+    if weight:
+        for group in groups:
+            group.sort(key=weight, reverse=True)  # сортировка устойчивая: при равном весе — первое по тексту
     return groups, unique([entry for group in groups for item in group[1:] for entry in excluded(REPEATED, item)])
 
 
@@ -177,44 +193,55 @@ def complexity_class(points: int, thresholds, simple_change: str | None) -> int:
     return 1 if simple_change else 1 + bucket(points, thresholds)
 
 
-def factor(code: str, value: int, points: int, out: list[dict]) -> dict:
-    return {"id": code, "title": TITLES[code], "value": value, "points": points, "excluded": out}
+def factor(code: str, points: int, taken: list[dict], out: list[dict]) -> dict:
+    """Признак: значение — сумма весов засчитанного."""
+    return {"id": code, "title": TITLES[code], "value": sum(item["weight"] for item in taken), "points": points,
+            "counted": taken, "excluded": out}
+
+
+def by_bucket(code: str, taken: list[dict], out: list[dict], buckets: dict) -> dict:
+    """Признак, у которого балл — корзина значения."""
+    return factor(code, bucket(sum(item["weight"] for item in taken), buckets[code]), taken, out)
 
 
 def counted(code: str, sorted_items: tuple[list[dict], list[dict]], buckets: dict) -> dict:
     """Признак, у которого значение — число засчитанных пунктов, балл — корзина значения."""
     kept, out = sorted_items
-    return factor(code, len(kept), bucket(len(kept), buckets[code]), out)
+    return by_bucket(code, [counted_item(item) for item in kept], out, buckets)
+
+
+def interaction_weight(item: dict) -> int:
+    return 1 if str(item.get("kind")) == CONSUMPTION else 2
 
 
 def bt_factors(items: dict, quotes: Quotes, cfg: dict) -> list[dict]:
     buckets = params.complexity_buckets(cfg)
     objects, objects_out = quotes.sort(items.get("objects"))
-    weights = [OBJECT_WEIGHTS.get(str(item.get("change")), 0) for item in objects]
-    objects_out += [entry for item, weight in zip(objects, weights) if not weight for entry in excluded(UNCHANGED, item)]
+    changes = [str(item.get("change")) for item in objects]
+    objects_in = [counted_item(item, OBJECT_WEIGHTS[change], change) for item, change in zip(objects, changes) if change in OBJECT_WEIGHTS]
+    objects_out += [entry for item, change in zip(objects, changes) if change not in OBJECT_WEIGHTS for entry in excluded(UNCHANGED, item)]
     return [counted("B1", quotes.sort(items.get("scenarios")), buckets), counted("B2", quotes.sort(items.get("roles")), buckets),
-            factor("B3", sum(weights), bucket(sum(weights), buckets["B3"]), unique(objects_out)),
+            by_bucket("B3", objects_in, unique(objects_out), buckets),
             counted("B5", quotes.sort(items.get("parts")), buckets)]
 
 
 def spec_factors(items: dict, quotes: Quotes, cfg: dict) -> list[dict]:
     buckets = params.complexity_buckets(cfg)
     interactions, interactions_out = quotes.sort(items.get("interactions"))
-    interactions, repeated = by_change(interactions, quotes)  # у группы вес её самого весомого места
-    interaction_value = sum(max(1 if str(item.get("kind")) == CONSUMPTION else 2 for item in group) for group in interactions)
-    interactions_out = unique(interactions_out + repeated)
+    groups, repeated = by_change(interactions, quotes, weight=interaction_weight)  # у группы вес её самого весомого места
+    interactions_in = [counted_item(group[0], interaction_weight(group[0]), INTERACTION_KINDS.get(str(group[0].get("kind"))))
+                       for group in groups]
     contracts, contracts_out = quotes.sort(items.get("contracts"), key=contract_key)
     fields, fields_out = quotes.sort(items.get("field_changes"))
     places, places_repeated = by_change(contracts + fields, quotes, own=contract_key)  # стык и поле одного изменения — раз
-    contract_value = len(places)
     entities, entities_out = quotes.sort(items.get("data_entities"))
     migration, migration_out = quotes.flag(items.get("ddl_migration"))
+    data_in = [counted_item(item) for item in entities] + ([counted_item(items["ddl_migration"], name=MIGRATION)] if migration else [])
     data_points = min(DATA_MAX, bucket(len(entities), buckets["C5"]) + migration)  # миграция — плюс 1 к баллу
-    return [factor("C2", interaction_value, bucket(interaction_value, buckets["C2"]), interactions_out),
-            factor("C3", contract_value, bucket(contract_value, buckets["C3"]),
-                   unique(contracts_out + fields_out + places_repeated)),
+    return [by_bucket("C2", interactions_in, unique(interactions_out + repeated), buckets),
+            by_bucket("C3", [counted_item(group[0]) for group in places], unique(contracts_out + fields_out + places_repeated), buckets),
             counted("C4", quotes.sort(items.get("errors")), buckets),
-            factor("C5", len(entities) + migration, data_points, unique(entities_out + migration_out)),
+            factor("C5", data_points, data_in, unique(entities_out + migration_out)),
             counted("C6", quotes.sort(items.get("ui_states")), buckets)]
 
 

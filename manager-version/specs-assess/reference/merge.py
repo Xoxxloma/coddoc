@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""merge — последний шаг оценки: строки collect + ответы модели → specs-quality/11 по каждому документу.
+"""merge — последний шаг оценки: строки collect + ответы модели → specs-quality/12 по каждому документу.
 
     python3 merge.py --work <папка collect> [--keep-work]
     python3 merge.py --work <папка collect> --check   # какие ответы перезапустить: нет файла, не JSON, не по схеме,
@@ -17,7 +17,8 @@
 цитатой (у противоречия — пара); цитаты нет в тексте документа — у строки quote_found: false, балл тот же.
 
 Объём считает sheets.py по тексту документа, сложность — complexity.py по блоку complexity того же ответа: пункты с
-цитатами, которые модель выписала, сверка цитат, баллы признаков, класс и долг; что не засчитано — в excluded признака.
+цитатами, которые модель выписала, сверка цитат, баллы признаков, класс и долг; что засчитано — в counted признака,
+что не засчитано — в excluded.
 Версия шаблона — из шапки документа. Качество и сложность не зависят друг от друга: не состоялась оценка по рубрике —
 сложность всё равно считается, и наоборот.
 """
@@ -255,7 +256,7 @@ def check_answers(work):
 
 
 def build(work, now=None):
-    """→ ([(строка документа collect, выход specs-quality/11)], лог поправок, collect)."""
+    """→ ([(строка документа collect, выход specs-quality/12)], лог поправок, collect)."""
     collected = json.loads(read(os.path.join(work, "collect.json")))
     cfg = params.load(collected["params"])
     schema = json.loads(read(FINDINGS_SCHEMA_PATH))
@@ -300,8 +301,8 @@ FACTOR_KEYS = ("id", "title", "value", "points")
 
 
 def dump(output):
-    """JSON для чтения глазами: короткие объекты и списки — в строку; находка, признак кода, признак сложности и что
-    у него не засчитано — по строке."""
+    """JSON для чтения глазами: короткие объекты и списки — в строку; находка, признак кода, признак сложности, что у
+    него засчитано и что не засчитано — по строке."""
     j = lambda value: json.dumps(value, ensure_ascii=False)  # noqa: E731
 
     def pairs(item, keys):
@@ -321,9 +322,11 @@ def dump(output):
         lines.append('  "complexity": {' + pairs(block, COMPLEXITY_KEYS) + ', "factors": [')
         factors = []
         for factor in block["factors"]:
-            text = "   {" + pairs(factor, FACTOR_KEYS) + ', "excluded": ['
-            out = factor["excluded"]
-            factors.append(text + ("\n" + ",\n".join("    " + j(item) for item in out) if out else "") + "]}")
+            parts = []
+            for name in ("counted", "excluded"):
+                entries = factor[name]
+                parts.append(f'"{name}": [' + ("\n" + ",\n".join("    " + j(item) for item in entries) if entries else "") + "]")
+            factors.append("   {" + pairs(factor, FACTOR_KEYS) + ", " + ", ".join(parts) + "}")
         return lines + [",\n".join(factors), "  ]}}"]
 
     document = output["document"]

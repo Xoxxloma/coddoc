@@ -248,9 +248,9 @@ def main_checks(base):
         document = output["document"]
         sections = document.get("structure_missing") or []
         lines_max = 14 + len(document.get("findings") or []) + len(document.get("code_signs") or []) + len(sections) + (1 if sections else 0)
-        if ASSESS:  # строка объёма; сложность — строка, или шапка, признаки и что не засчитано по строке, закрытие
+        if ASSESS:  # строка объёма; сложность — строка, или шапка, признаки, что засчитано и что нет по строке, закрытие
             block = document["complexity"]
-            lines_max += 1 + (2 + sum(1 + len(f["excluded"]) for f in block["factors"]) if block["scored"] else 1)
+            lines_max += 1 + (2 + sum(1 + len(f["counted"]) + len(f["excluded"]) for f in block["factors"]) if block["scored"] else 1)
         if json.loads(text) != output or text.count("\n") > lines_max:
             check(f"раскладка {document['path']}: читается обратно, строк не больше {lines_max}", False, text.count("\n"))
             break
