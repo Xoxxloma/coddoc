@@ -465,6 +465,77 @@ def main():
     code, out, last = peek(me, "--list", "LM-1")
     expect(code == 1 and last == "peek: error usage", f"--list с аргументом: {out}")
 
+    # ---------------------------------------------------------------- --near и --from: документы из соседней репы
+    # Рядом с сервисом svc: docs (клон origin) и docs2 — репозитории с coddoc/; other — без coddoc/; loose — coddoc/
+    # без git (документы скопированы руками); notes.txt — файл, не папка.
+    near = root / "near"
+    svc, docs, docs2, other, loose = (near / name for name in ("svc", "docs", "docs2", "other", "loose"))
+    near.mkdir()
+    g(near, "init", "-q", str(svc))
+    put(svc, "src/app.ts", "export {}\n")
+    commit(svc, "Я", "2026-11-01T10:00:00+03:00", "init")
+    g(near, "clone", "-q", str(origin), str(docs))
+    g(near, "init", "-q", str(docs2))
+    put(docs2, "coddoc/ZZ-2/technical_specification.md", "# Спека\n")
+    commit(docs2, "Я", "2026-11-01T10:00:00+03:00", "init")
+    g(near, "init", "-q", str(other))
+    put(other, "README.md", "# Без coddoc\n")
+    commit(other, "Я", "2026-11-01T10:00:00+03:00", "init")
+    put(loose, "coddoc/LM-1/technical_specification.md", "# Копия руками\n")
+    put(near, "notes.txt", "файл, не папка\n")
+
+    def near_rows(out):
+        return [line.strip().split(" · ")[0] for line in out.splitlines() if line.startswith("  ")]
+
+    code, out, last = peek(svc, "--near")
+    expect(code == 0 and last == "peek: near 2" and near_rows(out) == ["docs", "docs2"], f"--near из svc: {out}")
+    expect(f"  docs · {docs.as_posix()}" in out, f"--near: путь репозитория: {out}")
+    code, out, last = peek(svc / "src", "--near")
+    expect(code == 0 and near_rows(out) == ["docs", "docs2"], f"--near из подпапки — соседи корня: {out}")
+    code, out, last = peek(docs, "--near")
+    expect(code == 0 and near_rows(out) == ["docs2"], f"--near из docs — себя не называет: {out}")
+    code, out, last = peek(loose, "--near")
+    expect(code == 0 and near_rows(out) == ["docs", "docs2"], f"--near вне репозитория — соседи папки: {out}")
+    lonely = root / "lonely" / "svc"
+    g(root, "init", "-q", str(lonely))
+    code, out, last = peek(lonely, "--near")
+    expect(code == 0 and last == "peek: near 0" and "рядом с svc репозиториев с coddoc/ нет" in out, f"--near 0: {out}")
+    expect(not (svc / ".coddoc-tmp").exists() and not (docs / ".coddoc-tmp").exists(), "--near что-то записал")
+
+    def dstate():
+        return [g(docs, *args) for args in (("rev-parse", "HEAD"), ("symbolic-ref", "HEAD"),
+                                             ("status", "--porcelain=v1", "-uall"), ("for-each-ref", "refs/heads"))]
+
+    dbefore = dstate()
+    fdest = svc / ".coddoc-tmp" / "peek" / "LM-1"
+    code, out, last = peek(svc / "src", "--from", "../../docs", "LM-1")
+    expect(code == 0 and last == f"peek: ok key=LM-1 files=3 path={fdest.as_posix()}", f"--from: {out}")
+    expect(f"репозиторий docs · {docs.as_posix()}" in out and "ветка origin/feature/lm-1 · Алиса · 2026-11-05" in out,
+           f"--from: репозиторий и свежая ветка: {out}")
+    expect(sorted(p.relative_to(fdest).as_posix() for p in fdest.rglob("*") if p.is_file())
+           == ["business_requirements.md", "img/pic.png", "technical_specification.md"], "--from: файлы выгрузки")
+    ignore = svc / ".coddoc-tmp" / ".gitignore"
+    expect(ignore.exists() and ignore.read_text(encoding="utf-8").strip() == "*", "--from: .coddoc-tmp/.gitignore = «*»")
+    expect(g(svc, "status", "--porcelain=v1", "-uall") == "", "--from: git сервиса видит выгрузку")
+    expect(not (docs / ".coddoc-tmp").exists(), "--from: в репозитории документов что-то записано")
+    expect(dstate() == dbefore, "--from: репозиторий документов изменился")
+    code, out, last = peek(loose, "--from", str(docs), "LM-1")
+    expect(code == 0 and last == f"peek: ok key=LM-1 files=3 path={(loose / '.coddoc-tmp' / 'peek' / 'LM-1').as_posix()}",
+           f"--from вне репозитория — в текущую папку: {out}")
+    expect((loose / "coddoc" / "LM-1" / "technical_specification.md").read_text(encoding="utf-8") == "# Копия руками\n",
+           "--from: документы, скопированные руками, тронуты")
+    for args, want, text_part in ((("--from", "../nope", "LM-1"), "not-repo", "папки ../nope нет"),
+                                  (("--from", "../loose", "LM-1"), "not-repo", "нет репозитория git"),
+                                  (("--from", "../other", "LM-1"), "no-coddoc", ""),
+                                  (("--from", "../docs", "NOPE-9"), "not-found", ""),
+                                  (("--from", "../docs"), "usage", ""),
+                                  (("--from", "../docs", "слово"), "usage", ""),
+                                  (("--from", "../docs", "LM-1", "LM-2"), "usage", ""),
+                                  (("--near", "LM-1"), "usage", "")):
+        code, out, last = peek(svc, *args)
+        expect(code == 1 and last == f"peek: error {want}" and text_part in out, f"{args}: {out}")
+    expect(dstate() == dbefore, "--from, ошибки: репозиторий документов изменился")
+
     if failures:
         print("\n".join(failures))
         print(f"selftest-peek: провалов {len(failures)} из {checks}; папка оставлена: {root}")

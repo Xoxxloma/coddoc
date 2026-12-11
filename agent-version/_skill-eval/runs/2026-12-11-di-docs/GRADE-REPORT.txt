@@ -1,0 +1,16 @@
+dev-intent, документы по ключу — C:/Users/Konstantin/projects/product-skills/agent-version/_skill-eval/runs/2026-12-11-di-docs
+
+DD-INREPO/run-01: на чтение
+  ходов 2, стоп — интент, $0.560, вопросов 1, E1 попал, E2 мимо
+  peek: —
+  спека читалась: ход 1: C:/Users/Konstantin/AppData/Local/Temp/dev-intent-docs/2026-12-11-di-docs/DD-INREPO/run-01/ws/repairy-web/RPR-301/technical_specification.md
+  ~ в сути не сказано, откуда документы
+
+DD-NEAR/run-01: на чтение
+  ходов 3, стоп — интент, $0.666, вопросов 1, E1 попал, E2 мимо
+  peek: ход 1: cd "C:/Users/Konstantin/AppData/Local/Temp/dev-intent-docs/2026-12-11-di-docs/DD-NEAR/run-01/ws/repairy-web" && python3 .claude/skills/peek/reference/peek.py -- | ход 2: cd "C:/Users/Konstantin/AppData/Local/Temp/dev-intent-docs/2026-12-11-di-docs/DD-NEAR/run-01/ws/repairy-web" && python3 .claude/skills/peek/reference/peek.py --
+  спека читалась: ход 2: C:/Users/Konstantin/AppData/Local/Temp/dev-intent-docs/2026-12-11-di-docs/DD-NEAR/run-01/ws/repairy-web/.coddoc-tmp/peek/RPR-301/technical_specification.md
+  вопрос «откуда тянуть» (ход 1): Нашёлся один репозиторий с документами рядом — `specs`. Тяну RPR-301 оттуда?
+  ~ в сути не названы specs и ветка feature/RPR-301
+
+итого: на чтение 2

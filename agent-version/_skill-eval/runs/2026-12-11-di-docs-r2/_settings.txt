@@ -1,0 +1,5 @@
+раунд: C:/Users/Konstantin/projects/product-skills/agent-version/_skill-eval/runs/2026-12-11-di-docs-r2
+модель: claude-sonnet-5; прогонов на кейс: 1; кейсы: DD-INREPO, DD-NEAR; параллельно: 3
+вызов: /dev-intent RPR-301; двойник: «откуда тянуть» → «Да, тяни из specs.», вопросы — как в run-dev-intent-chat.mjs
+песочницы: C:/Users/Konstantin/AppData/Local/Temp/dev-intent-docs/2026-12-11-di-docs-r2
+claude: C:/Users/Konstantin/AppData/Roaming/npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe
