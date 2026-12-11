@@ -1,6 +1,6 @@
 ---
 name: peek
-version: 1.2.2
+version: 1.3.0
 user-invocable: true
 argument-hint: "<ключ задачи или слова> | --list [--base <ветка>]"
 allowed-tools: Bash

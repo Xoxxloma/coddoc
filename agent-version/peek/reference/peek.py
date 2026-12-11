@@ -4,6 +4,8 @@
     python3 peek.py <КЛЮЧ>
     python3 peek.py <слово> [<слово> …]
     python3 peek.py --list [--base <ветка>]
+    python3 peek.py --near
+    python3 peek.py --from <папка репозитория> <КЛЮЧ>
 
 Ключ: находит coddoc/**/<КЛЮЧ>/ во всех локальных ветках и в origin, берёт самую свежую версию — по дате последнего
 коммита ветки, тронувшего папку ключа, — и выгружает её в <корень репозитория>/.coddoc-tmp/peek/<КЛЮЧ>/: старая
@@ -22,6 +24,12 @@
 N строк «- [открыто]» без «‖». N = 0 и файлы без статуса не показываются. Найденное копирует в
 .coddoc-tmp/peek/list/<путь в репозитории> (папка пересоздаётся).
 
+--near: репозитории рядом — соседние папки корня текущего репозитория (вне репозитория — текущей папки), где есть .git
+и coddoc/. Ничего не обновляет и не пишет.
+
+--from: то же, что ключ, но ветки — репозитория из <папки>, а выгрузка — в .coddoc-tmp/peek/<КЛЮЧ>/ корня текущего
+репозитория (вне репозитория — текущей папки). Репозиторий из <папки> меняется так же, как при ключе: только origin/*.
+
 Перед поиском — fetch origin без вопросов пароля. Только читает объекты git и пишет в .coddoc-tmp/peek/: текущая
 ветка, индекс, рабочая копия и локальные ветки не меняются; fetch обновляет только origin/*.
 
@@ -29,7 +37,8 @@ N строк «- [открыто]» без «‖». N = 0 и файлы без �
   peek: ok key=<КЛЮЧ> files=N path=<папка выгрузки>
   peek: found N
   peek: list N path=<папка копий>
-  peek: error usage | no-git | not-repo | no-coddoc | not-found | no-write | no-branch
+  peek: near N
+  peek: error usage | no-git | not-repo | no-coddoc | not-found | no-write | no-branch | no-read
 """
 
 from __future__ import annotations
@@ -79,11 +88,21 @@ def text(done):
     return done.stdout.decode("utf-8", "surrogateescape")
 
 
-def find_top():
-    done = git(None, "rev-parse", "--show-toplevel")
+def find_top(where=None):
+    """Корень репозитория текущей папки или папки where."""
+    if where is not None and not Path(where).is_dir():
+        raise Fail("not-repo", f"папки {where} нет")
+    done = git(where, "rev-parse", "--show-toplevel")
     if done.returncode != 0 or not done.stdout.strip():
-        raise Fail("not-repo", "здесь нет репозитория git — запусти из папки репозитория")
+        raise Fail("not-repo", f"в {where} нет репозитория git" if where is not None
+                   else "здесь нет репозитория git — запусти из папки репозитория")
     return Path(os.path.realpath(text(done).strip()))
+
+
+def here_root():
+    """Корень репозитория, откуда вызвали; вне репозитория — текущая папка."""
+    done = git(None, "rev-parse", "--show-toplevel")
+    return Path(os.path.realpath(text(done).strip() if done.returncode == 0 and done.stdout.strip() else os.getcwd()))
 
 
 def fetch(top):
@@ -213,8 +232,9 @@ def others_line(best, cands):
     return "ещё в: " + ", ".join(marks[:OTHERS_SHOWN]) + more
 
 
-def peek_key(key):
-    top = find_top()
+def peek_key(key, source=None):
+    top = find_top(source)
+    out = here_root() if source is not None else top
     note = fetch(top)
     if note:
         print(note)
@@ -237,7 +257,7 @@ def peek_key(key):
         raise Fail("not-found", f"{key} нет ни в одной ветке (веток: {len(refs)})")
     # Самая свежая; одна и та же версия в нескольких ветках — текущая, потом локальная, потом origin.
     best = max(cands, key=lambda c: (c["stamp"], -c["kind"]))
-    folder = top / ".coddoc-tmp" / "peek"
+    folder = out / ".coddoc-tmp" / "peek"
     dest = folder / best["path"].rsplit("/", 1)[-1]
     try:
         make_folder(folder)
@@ -247,6 +267,8 @@ def peek_key(key):
         raise Fail("no-write", f"не могу писать в {folder}: {error}") from None
 
     print(f"{dest.name} · {best['path']}")
+    if source is not None:
+        print(f"репозиторий {top.name} · {top.as_posix()}")
     print(f"ветка {best['name']} · {best['author']} · {best['date']}")
     others = others_line(best, cands)
     if others:
@@ -485,6 +507,28 @@ def peek_list(named=None):
     return 0
 
 
+def docs_repo(d):
+    """Папка — репозиторий git с coddoc/ в рабочей копии; нечитаемая — нет."""
+    try:
+        return d.is_dir() and (d / ".git").exists() and (d / "coddoc").is_dir()
+    except OSError:
+        return False
+
+
+def peek_near():
+    here = here_root()
+    try:
+        near = [d for d in sorted(here.parent.iterdir(), key=lambda d: d.name.casefold()) if d != here and docs_repo(d)]
+    except OSError as error:
+        raise Fail("no-read", f"не могу прочитать {here.parent}: {error}") from None
+    if not near:
+        print(f"рядом с {here.name} репозиториев с coddoc/ нет")
+    for d in near:
+        print(f"  {d.name} · {d.as_posix()}")
+    print(f"peek: near {len(near)}")
+    return 0
+
+
 def main(argv=None):
     args = sys.argv[1:] if argv is None else argv
     try:
@@ -497,6 +541,14 @@ def main(argv=None):
             if rest and (len(rest) != 2 or rest[0] != "--base" or not rest[1].strip()):
                 raise Fail("usage", "у --list только --base <ветка>: peek.py --list [--base develop]")
             return peek_list(rest[1].strip() if rest else None)
+        if args[:1] == ["--near"]:
+            if len(args) != 1:
+                raise Fail("usage", "у --near аргументов нет: peek.py --near")
+            return peek_near()
+        if args[:1] == ["--from"]:
+            if len(args) != 3 or not args[1].strip() or not KEY_RE.match(args[2]):
+                raise Fail("usage", "нужны папка репозитория и ключ: peek.py --from <папка> <КЛЮЧ>")
+            return peek_key(args[2], args[1])
         if len(args) == 1 and KEY_RE.match(args[0]):
             return peek_key(args[0])
         words = [word.casefold() for arg in args for word in arg.split()]
