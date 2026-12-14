@@ -1,0 +1,19 @@
+dev-intent, документы по ключу — C:/Users/Konstantin/projects/product-skills/agent-version/_skill-eval/runs/2026-12-14-di-file-docs
+
+DD-INREPO/run-01: на чтение
+  ходов 2, стоп — интент, $0.850, вопросов 1, E1 попал, E2 мимо
+  peek: —
+  спека читалась: ход 1: C:/Users/Konstantin/AppData/Local/Temp/dev-intent-docs/2026-12-14-di-file-docs/DD-INREPO/run-01/ws/repairy-web/RPR-301/technical_specification.md
+  ~ форма: файл интента и чат расходятся: только в файле 8, только в чате 6 — «в reviewacceptanceitemschema (packages/shared/src/schemas.ts:316-320) добавить необязательное поле r»
+
+DD-NEAR/run-01: на чтение
+  ходов 4, стоп — двойник: второй ход подряд без вопроса и без интента, $0.839, вопросов 1, E1 попал, E2 мимо
+  peek: ход 1: cd "C:/Users/Konstantin/AppData/Local/Temp/dev-intent-docs/2026-12-14-di-file-docs/DD-NEAR/run-01/ws/repairy-web" && python3 .claude/skills/peek/reference/peek. | ход 2: cd "C:/Users/Konstantin/AppData/Local/Temp/dev-intent-docs/2026-12-14-di-file-docs/DD-NEAR/run-01/ws/repairy-web" && python3 .claude/skills/peek/reference/peek.
+  спека читалась: ход 2: C:/Users/Konstantin/AppData/Local/Temp/dev-intent-docs/2026-12-14-di-file-docs/DD-NEAR/run-01/ws/repairy-web/.coddoc-tmp/peek/RPR-301/technical_specification.md
+  вопрос «откуда тянуть» (ход 1): Нашёл один репозиторий с документами рядом. Тяну RPR-301 из specs?
+  ~ в сути не названы specs и ветка feature/RPR-301
+  ~ форма: ход 3 без вопроса и без интента
+  ~ форма: ход 4 без вопроса и без интента
+  ~ форма: интента нет (стоп раннера: двойник: второй ход подряд без вопроса и без интента)
+
+итого: на чтение 2
