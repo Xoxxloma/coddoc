@@ -21,7 +21,8 @@
 //
 // Выход прогона — <раунд>/<кейс>/run-NN/: prompt.md; на ход — turn-NN.md (ответ ассистента), turn-NN.reply.txt (реплика
 // двойника, если ушла), turn-NN.stream.jsonl, turn-NN.stderr.log; answer.md — весь диалог с разделителями
-// `===== ассистент, ход N =====` / `===== разработчик =====`; _cost.txt, _meta.json (ходы, стоп), _changed.txt.
+// `===== ассистент, ход N =====` / `===== разработчик =====`; _cost.txt, _meta.json (ходы, стоп), _changed.txt;
+// _intent-file/ — файлы из <A>/.coddoc-tmp/dev-intent/ песочницы после диалога (имена — intentFiles в _meta.json).
 // Цена: при `--resume` total_cost_usd накопительный (cost-runs.sh, 2026-10-15; на потоках wp9b ход 2 = ход 1 + своё до
 // копейки) — цена диалога — последний result сессии, цена хода — разница; сменилась сессия — цены сессий складываются.
 // Отказ API, ошибка или пустой ответ на любом ходе — _api-failure.txt («ход N: …») и без answer.md: «не измерено»;
@@ -65,12 +66,25 @@ export function twin(answer, st) {
 
 // ---------------------------------------------------------------- ход и диалог
 
+const INTENT_LINE = /(^|\n)\s*(?:#+\s*)?(?:>\s*)?\**Интент\**\s*:/i;
+/** `result` — только последнее сообщение хода. Заголовок вопроса или интент, выведенные до вызова инструмента в том же
+ *  ходе, разработчик видит: ставим этот текст вперёд. В `result` уже есть вопрос или интент — не трогаем. */
+export function withShown(ev, answer) {
+  const marked = (t) => INTENT_LINE.test(t) || parseTurn(t).heads.length > 0;
+  if (marked(answer)) return answer;
+  const texts = ev.filter((e) => e.type === 'assistant' && !e.parent_tool_use_id)
+    .flatMap((e) => (e.message?.content ?? []).filter((c) => c.type === 'text').map((c) => String(c.text).trim()));
+  const before = texts.at(-1) === answer.trim() ? texts.slice(0, -1) : texts;
+  const i = before.findLastIndex(marked);
+  return i < 0 ? answer : `${before.slice(i).join('\n\n')}\n\n${answer}`;
+}
+
 /** Итог хода по потоку — как extract в run-dev-intent.mjs, без записи файлов; плюс session_id из init. */
 function turnResult(path, code) {
   const ev = events(path);
   const result = ev.filter((e) => e.type === 'result').at(-1);
   const init = ev.find((e) => e.type === 'system' && e.subtype === 'init') ?? {};
-  const answer = String(result?.result ?? '');
+  const answer = withShown(ev, String(result?.result ?? ''));
   let failure = null;
   if (!result) failure = `нет события result (код ${code}) — см. stderr хода`;
   else if (result.is_error) failure = `result с ошибкой (${result.subtype ?? '?'}): ${answer.slice(0, 300)}`;
@@ -103,6 +117,15 @@ function stashPrev(out) {
   const dst = join(out, `_prev-${new Date().toISOString().replace(/[:.]/g, '-')}`);
   mkdirSync(dst, { recursive: true });
   for (const f of files) renameSync(join(out, f), join(dst, f));
+}
+
+/** Файлы интента из песочницы — в <прогон>/_intent-file/. Возвращает их имена. */
+export function collectIntentFiles(cwd, out) {
+  const src = join(cwd, '.coddoc-tmp', 'dev-intent');
+  const names = existsSync(src) ? readdirSync(src, { withFileTypes: true }).filter((d) => d.isFile()).map((d) => d.name).sort() : [];
+  if (names.length) mkdirSync(join(out, '_intent-file'), { recursive: true });
+  for (const n of names) cpSync(join(src, n), join(out, '_intent-file', n));
+  return { intentFiles: names };
 }
 
 /** Диалог одного прогона. `run` — запуск хода (подменяется только в проверке цикла без модели). */
@@ -309,7 +332,7 @@ async function main() {
       if (changed.length) writeFileSync(join(out, '_changed.txt'), changed.join('\n') + '\n');
       Object.assign(job, r, { ms });
       writeFileSync(join(out, '_meta.json'), JSON.stringify({ case: job.id, key: c.key, a: c.a, b: c.b, ws: slash(ws), cwd: slash(cwd),
-        model, ms, cost: r.cost, stop: r.stop, failure: r.failure, skillInInit: r.loaded, changed,
+        model, ms, cost: r.cost, stop: r.stop, failure: r.failure, skillInInit: r.loaded, changed, ...collectIntentFiles(cwd, out),
         turns: r.turns.map(({ answer, ...t }) => t) }, null, 2) + '\n');
       console.log(`прогон ${job.tag}: ходов ${r.turns.length}, ${Math.round(ms / 1000)} с, $${r.cost.toFixed(3)}`
         + `${r.stop ? `, стоп — ${r.stop}` : ''}${r.loaded ? '' : ', скилла нет в init'}${changed.length ? `, изменено файлов ${changed.length}` : ''}`

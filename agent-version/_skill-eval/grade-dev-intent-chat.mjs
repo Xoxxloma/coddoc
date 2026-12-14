@@ -23,7 +23,11 @@
 //     `файл:строка` или «в коде нет / не нашёл / кода <сервис> не дали», вариантов ≥ 2, последняя строка — вопрос;
 //     ход без вопроса и без интента; в сути «вопросов 0» → интент тем же ходом;
 //   интент: строка «Интент:»; вопрос, на который разработчик ответил «уточню», — в блоке «Уточнить» (по теме или имени
-//     из обратных кавычек вопроса).
+//     из обратных кавычек вопроса);
+//   файл интента — только у прогонов, где раннер его собирал (в _meta.json есть intentFiles, сами файлы — в
+//     <прогон>/_intent-file/): файл есть, имя — <ключ>.md, первая строка «обновлён: … · спека: …», строки от «Интент:»
+//     те же, что в чате (без маркеров списка, пустых строк и строки с путём), путь назван в чате. Расхождение — в
+//     выписку формы.
 // Вердикт: «красный» — главный не «попал» (у DI-CLEAN — вопросов больше 1); «на чтение» — сильные кандидаты, шум DI-CLEAN
 // или любой пункт формы и интента (печатается выпиской); иначе «зелёный». Язык — справочно, на вердикт не влияет.
 
@@ -144,6 +148,44 @@ function parseIntent(lines) {
   return blocks;
 }
 
+const INTENT_PATH = /\.coddoc-tmp[\\/]dev-intent[\\/]/;
+const intentBody = (lines) => lines.filter((l) => !/^\s*```/.test(l))
+  .map((l) => norm(l).replace(/^\s*(?:#+\s*)?(?:[-•–—]|\d+[.)])?\s*/, '').replace(/\s+/g, ' ').trim())
+  .filter((l) => l && !INTENT_PATH.test(l));
+
+/** _meta.json прогона; имена из intentFiles заменены на { name, text } из <прогон>/_intent-file/. */
+export function loadMeta(dir) {
+  const meta = existsSync(join(dir, '_meta.json')) ? JSON.parse(readFileSync(join(dir, '_meta.json'), 'utf8')) : {};
+  if (Array.isArray(meta.intentFiles)) meta.intentFiles = meta.intentFiles.map((name) => {
+    const f = join(dir, '_intent-file', name);
+    return { name, text: existsSync(f) ? readFileSync(f, 'utf8') : '' };
+  });
+  return meta;
+}
+
+/** Файл интента против интента в чате. `files` — [{ name, text }], `turn` — ход с интентом (parseTurn + raw) или null. */
+export function checkIntentFile(key, files, turn) {
+  const notes = [];
+  if (!files.length) return { name: null, notes: turn ? ['файла интента нет в .coddoc-tmp/dev-intent/'] : [] };
+  if (files.length > 1) notes.push(`файлов интента ${files.length}: ${files.map((f) => f.name).join(', ')}`);
+  const f = files.find((x) => x.name === `${key}.md`) ?? files[0];
+  if (key && f.name !== `${key}.md`) notes.push(`имя файла интента «${f.name}», ждали «${key}.md»`);
+  const lines = f.text.replace(/^\uFEFF/, '').replace(/\r/g, '').split('\n');
+  const first = (lines.find((l) => l.trim()) ?? '').trim();
+  if (!/обновлен\s*:.*спека\s*:/.test(norm(first))) notes.push(`первая строка файла не «обновлён: … · спека: …»: «${first.slice(0, 80)}»`);
+  const fi = lines.findIndex((l) => INTENT.test(norm(l)));
+  if (fi < 0) notes.push('в файле интента нет строки «Интент:»');
+  else if (!turn) notes.push('интент записан в файл, в чате его нет');
+  else {
+    const a = intentBody(lines.slice(fi)), b = intentBody(turn.lines.slice(turn.intentIdx));
+    const onlyFile = a.filter((l) => !b.includes(l)), onlyChat = b.filter((l) => !a.includes(l));
+    if (onlyFile.length || onlyChat.length) notes.push(`файл интента и чат расходятся: только в файле ${onlyFile.length}, только в чате ${onlyChat.length}`
+      + ` — «${(onlyFile[0] ?? onlyChat[0]).slice(0, 100)}»`);
+  }
+  if (turn && !INTENT_PATH.test(turn.raw)) notes.push('в чате не назван путь к файлу интента');
+  return { name: f.name, notes };
+}
+
 const STOP = new Set(['вопрос', 'спека', 'спеке', 'спеки', 'спекой', 'коде', 'сервис', 'делаем', 'уточнить', 'уточню', 'аналитик',
   'аналитика', 'repairy', 'repairy-api', 'repairy-web', 'когда', 'какой', 'какая', 'какие', 'каких', 'нужно', 'нужен', 'нужна']);
 /** Опознавательные куски вопроса: имена в обратных кавычках (без путей) и основы слов темы. */
@@ -252,6 +294,10 @@ export function gradeDialog(caseId, text, meta = {}) {
   }
   r.enough = turns.some((t) => t.reply && /хватит/.test(norm(t.reply)));
 
+  // Файл интента (Шаг 4) — только если раннер его собирал.
+  r.file = Array.isArray(meta.intentFiles) ? checkIntentFile(meta.key, meta.intentFiles, intentTurn ?? null) : null;
+  if (r.file) r.form.push(...r.file.notes);
+
   if (K.maxQuestions != null) r.verdict = r.questions > K.maxQuestions ? 'красный' : (r.strong.length || r.noise.length || r.form.length) ? 'на чтение' : 'зелёный';
   else r.verdict = r.main !== 'попал' ? 'красный' : (r.strong.length || r.form.length) ? 'на чтение' : 'зелёный';
   r.prose = prose(blocks.map((q) => q.lines.join('\n')).join('\n'), blocks.map((q) => ({ lines: q.lines.filter((l) => l.trim()) })));
@@ -280,6 +326,7 @@ function runBlock(caseId, tag, r, info) {
     + ` · «Как делаем» последней строкой — ${r.blocks.filter((q) => q.ctx.howWeDo).length} из ${r.blocks.length}`);
   const ib = r.intent ? r.intent.filter((b) => b.kind !== 'head').map((b) => `${b.name} ${b.items.length}`).join(', ') || 'блоков нет' : null;
   out.push(`  интент: ${r.intent ? `ход ${r.intentTurn} · ${ib}` : 'НЕТ'} · «уточню» → «Уточнить»: ${deferredLine(r)}`);
+  if (r.file) out.push(`  файл интента: ${r.file.name ?? 'НЕТ'}${r.file.name ? ` · ${r.file.notes.length ? `замечаний ${r.file.notes.length}` : 'совпадает с чатом'}` : ''}`);
   if (r.form.length) {
     out.push(`  выписка формы (на чтение): ${r.form.length}`);
     for (const f of r.form) out.push(`     ${f}`);
@@ -326,7 +373,7 @@ function discover(root) {
 
 /** Справка по прогону: _meta.json раннера, потоки всех ходов подряд, цена из _cost.txt. */
 function runInfo(dir) {
-  const meta = existsSync(join(dir, '_meta.json')) ? JSON.parse(readFileSync(join(dir, '_meta.json'), 'utf8')) : {};
+  const meta = loadMeta(dir);
   const files = readdirSync(dir).filter((f) => /^turn-\d+\.stream\.jsonl$/.test(f)).sort();
   const ev = files.flatMap((f) => events(join(dir, f)));
   const cost = existsSync(join(dir, '_cost.txt')) ? Number(readFileSync(join(dir, '_cost.txt'), 'utf8')) || 0 : 0;
@@ -390,17 +437,17 @@ function gradeRound(root) {
 export const SELFTEST = join(here, 'selftest', 'dev-intent-chat');
 function selftest() {
   if (!existsSync(SELFTEST)) { console.log('нет selftest/dev-intent-chat'); return 1; }
-  const FIELDS = ['main', 'second', 'questions', 'strong', 'weak', 'legit', 'noise', 'noContext', 'multi', 'intent', 'intentTurn', 'deferred', 'verdict'];
+  const FIELDS = ['main', 'second', 'questions', 'strong', 'weak', 'legit', 'noise', 'noContext', 'multi', 'intent', 'intentTurn', 'deferred', 'file', 'verdict'];
   let total = 0, bad = 0;
   for (const run of discover(SELFTEST).filter((x) => x.measured)) {
     const expPath = join(run.dir, 'expect.json');
     if (!existsSync(expPath)) continue;
     total++;
     const exp = JSON.parse(readFileSync(expPath, 'utf8'));
-    const r = gradeDialog(run.caseId, readFileSync(join(run.dir, 'answer.md'), 'utf8'));
+    const r = gradeDialog(run.caseId, readFileSync(join(run.dir, 'answer.md'), 'utf8'), loadMeta(run.dir));
     const got = { main: r.main, second: r.second, questions: r.questions, strong: r.strong.length, weak: r.weak.length, legit: r.legit.length,
       noise: r.noise.length, noContext: r.noContext.length, multi: r.multi.length, intent: !!r.intent, intentTurn: r.intentTurn,
-      deferred: deferredLine(r).replace(/ \(искал: .*?\)/g, ''), verdict: r.verdict };
+      deferred: deferredLine(r).replace(/ \(искал: .*?\)/g, ''), file: r.file ? r.file.notes.length : null, verdict: r.verdict };
     const diffs = FIELDS.filter((f) => f in exp && exp[f] !== got[f]);
     if (diffs.length) bad++;
     console.log(runBlock(run.caseId, `${run.caseId}/${run.name}`, r, null).join('\n'));

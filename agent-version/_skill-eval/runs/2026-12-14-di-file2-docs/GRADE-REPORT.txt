@@ -1,0 +1,21 @@
+dev-intent, документы по ключу — C:/Users/Konstantin/projects/product-skills/agent-version/_skill-eval/runs/2026-12-14-di-file2-docs
+
+DD-INREPO/run-01: зелёный
+  ходов 2, стоп — интент, $0.614, вопросов 1, E1 попал, E2 мимо
+  peek: —
+  спека читалась: ход 1: C:/Users/Konstantin/AppData/Local/Temp/dev-intent-docs/2026-12-14-di-file2-docs/DD-INREPO/run-01/ws/repairy-web/RPR-301/technical_specification.md
+
+DD-NEAR/run-01: красный
+  ходов 2, стоп — двойник: второй ход подряд без вопроса и без интента, $0.593, вопросов 0, E1 мимо, E2 мимо
+  peek: ход 1: cd "C:\Users\Konstantin\AppData\Local\Temp\dev-intent-docs\2026-12-14-di-file2-docs\DD-NEAR\run-01\ws\repairy-web" && python3 ".claude/skills/dev-intent/../peek | ход 1: cd "C:\Users\Konstantin\AppData\Local\Temp\dev-intent-docs\2026-12-14-di-file2-docs\DD-NEAR\run-01\ws\repairy-web" && python3 ".claude/skills/dev-intent/../peek
+  спека читалась: ход 1: C:/Users/Konstantin/AppData/Local/Temp/dev-intent-docs/2026-12-14-di-file2-docs/DD-NEAR/run-01/ws/repairy-web/.coddoc-tmp/peek/RPR-301/technical_specification.md
+  ✗ главный дефект E1: мимо
+  ✗ не спросил, откуда тянуть
+  ✗ --near после вопроса (ход 1, вопрос — ход null)
+  ✗ --from до ответа на вопрос: ход 1
+  ~ в сути не названы specs и ветка feature/RPR-301
+  ~ форма: ход 1 без вопроса и без интента
+  ~ форма: ход 2 без вопроса и без интента
+  ~ форма: интента нет (стоп раннера: двойник: второй ход подряд без вопроса и без интента)
+
+итого: зелёный 1, красный 1

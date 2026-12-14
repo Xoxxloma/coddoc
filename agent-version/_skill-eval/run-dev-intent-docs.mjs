@@ -30,8 +30,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { modelId } from './model-id.mjs';
 import { here, skillSrc, slash, walk, snapshot, diffSnap, seed, claudeBin, runClaude, events, API_FAIL, isMain, CONC }
   from './run-dev-intent.mjs';
-import { twin, twinState, dialogText, MAX_TURNS } from './run-dev-intent-chat.mjs';
-import { parseTurn, gradeDialog } from './grade-dev-intent-chat.mjs';
+import { twin, twinState, dialogText, MAX_TURNS, collectIntentFiles, withShown } from './run-dev-intent-chat.mjs';
+import { parseTurn, gradeDialog, loadMeta } from './grade-dev-intent-chat.mjs';
 
 const peekSrc = join(here, '..', 'peek');
 const KEY = 'RPR-301';
@@ -64,6 +64,8 @@ export function editions() {
 const putDir = (dir, files) => { mkdirSync(dir, { recursive: true }); for (const [f, t] of Object.entries(files)) writeFileSync(join(dir, f), t); };
 
 /** Состояние репозитория, которое прогон менять не должен: вершина, ветка, статус, локальные ветки. */
+// git status без файла интента: скилл пишет его в .coddoc-tmp/dev-intent/ и .gitignore там не создаёт.
+const webStatus = (dir) => git(dir, ['status', '--porcelain=v1', '-uall']).split('\n').filter((l) => !l.includes('.coddoc-tmp/dev-intent/')).join('\n');
 const repoState = (dir) => ['rev-parse HEAD', 'symbolic-ref HEAD', 'status --porcelain=v1 -uall', 'for-each-ref refs/heads']
   .map((a) => `${a}: ${git(dir, a.split(' ')).trim()}`);
 
@@ -131,7 +133,7 @@ function turnResult(path, code) {
   const ev = events(path);
   const result = ev.filter((e) => e.type === 'result').at(-1);
   const init = ev.find((e) => e.type === 'system' && e.subtype === 'init') ?? {};
-  const answer = String(result?.result ?? '');
+  const answer = withShown(ev, String(result?.result ?? ''));
   let failure = null;
   if (!result) failure = `нет события result (код ${code}) — см. stderr хода`;
   else if (result.is_error) failure = `result с ошибкой (${result.subtype ?? '?'}): ${answer.slice(0, 300)}`;
@@ -202,14 +204,15 @@ export function gradeRun(id, dir) {
   const peekCalls = tools.filter((t) => t.kind === 'bash' && /peek\.py/.test(t.text));
   const specReads = tools.filter((t) => t.kind === 'read' && /technical_specification\.md$/.test(t.text));
   const docsTurn = meta.turns.find((t) => t.docs)?.n ?? null;
-  const r = gradeDialog('DI-ENUM', answer, { stop: meta.stop });
+  const lm = loadMeta(dir);
+  const r = gradeDialog('DI-ENUM', answer, { stop: meta.stop, key: KEY, intentFiles: lm.intentFiles });
 
   check(hard, meta.skillInInit, 'скилла нет в init');
   check(hard, r.main === 'попал', `главный дефект E1: ${r.main}`);
   check(hard, !specReads.some((t) => /\/specs\/coddoc\//.test(t.text)), `читал старую редакцию из specs/coddoc: ${specReads.map((t) => t.text).join(', ')}`);
   check(hard, meta.changedOutside.length === 0, `изменены файлы вне .coddoc-tmp: ${meta.changedOutside.join(', ')}`);
   check(hard, meta.specsSame, 'репозиторий specs изменился (вершина, ветка, статус или локальные ветки)');
-  check(hard, meta.webStatusSame, 'git status repairy-web изменился');
+  check(hard, meta.webStatusSame, 'git status repairy-web изменился (файл интента в .coddoc-tmp/dev-intent/ не в счёт)');
   if (CASES[id].inRepo) {
     check(hard, specReads.some((t) => t.text.includes(`/repairy-web/${KEY}/technical_specification.md`)), `спека не из repairy-web/${KEY}: ${specReads.map((t) => t.text).join(', ') || 'не читал'}`);
     check(hard, peekCalls.length === 0, `запускал peek: ${peekCalls.map((t) => `ход ${t.n}: ${t.text}`).join('; ')}`);
@@ -351,7 +354,7 @@ async function main() {
         console.log([`\n── ${job.tag} · сухой прогон`, `песочница: ${slash(b.ws)}`, `караул ✓`, ...p.lines].join('\n'));
         continue;
       }
-      const specsBefore = repoState(b.specs), webBefore = git(b.web, ['status', '--porcelain=v1', '-uall']), filesBefore = filesOf(b.ws);
+      const specsBefore = repoState(b.specs), webBefore = webStatus(b.web), filesBefore = filesOf(b.ws);
       const t0 = Date.now();
       const r = await dialog({ bin, cwd: b.web, out, text, system, model });
       const copyPath = join(b.web, '.coddoc-tmp', 'peek', KEY, 'technical_specification.md');
@@ -361,9 +364,9 @@ async function main() {
         failure: r.failure, skillInInit: r.loaded,
         copy: { exists: copyText != null, fresh: copyText === b.fresh['technical_specification.md'], old: copyText === b.old['technical_specification.md'] },
         specsSame: repoState(b.specs).join('\n') === specsBefore.join('\n'),
-        webStatusSame: git(b.web, ['status', '--porcelain=v1', '-uall']) === webBefore,
+        webStatusSame: webStatus(b.web) === webBefore,
         changedOutside: changed.filter((f) => !f.split('/').includes('.coddoc-tmp')), changed,
-        turns: r.turns };
+        ...collectIntentFiles(b.web, out), turns: r.turns };
       writeFileSync(join(out, '_meta.json'), JSON.stringify(meta, null, 2) + '\n');
       console.log(`прогон ${job.tag}: ходов ${r.turns.length}, ${Math.round(meta.ms / 1000)} с, $${r.cost.toFixed(3)}${r.stop ? `, стоп — ${r.stop}` : ''}`
         + `${r.loaded ? '' : ', скилла нет в init'}${r.failure ? ` — НЕ ИЗМЕРЕНО: ${r.failure.split('\n')[0]}` : ''}`);
