@@ -1,4 +1,4 @@
-// Стенд скилла dev-intent, диалог (Шаги 3–4 SKILL.md: суть, вопросы по одному, интент) на настоящей монорепе repairy,
+// Стенд скилла dev-intent, диалог режима «разрабатываем» (reference/develop.md: суть, вопросы по одному, интент) на настоящей монорепе repairy,
 // четыре кейса PLAN-DEV-INTENT.md. Ход 1 старой формы — run-dev-intent.mjs.
 //
 //   node agent-version/_skill-eval/run-dev-intent-chat.mjs <раунд> [прогонов на кейс] [модель] [кейсы через запятую] [--dry-run]
@@ -13,15 +13,18 @@
 // Ходы 2+ — та же сессия: `claude -p --resume <session_id>` (id — из события init прошлого хода), реплика двойника — в
 // stdin, та же модель, та же строка песочницы в --append-system-prompt и та же рабочая папка (сессии лежат по папке).
 // Двойник разработчика — без модели, по сценарию:
+//   вопрос режима (Шаг 0 SKILL.md, «Разрабатываем фичу или сверяем …?») до первого вопроса — «Разрабатываем фичу.», один раз;
 //   вопрос № 2 — «Это уточню, давай дальше.»; любой другой вопрос — «Делаем первым вариантом.»;
 //   после 8 заданных вопросов (на девятый) — «Хватит, собирай интент.»;
 //   ход без вопроса и без интента — «Продолжай.», второй такой ход подряд — стоп с пометкой.
 // Вопрос — заголовок `Вопрос n из K`; разбор — parseTurn из grade-dev-intent-chat.mjs, тот же, что у грейдера. Заголовков
-// в ходе несколько — двойник отвечает на последний. Стоп — строка «Интент:» в ответе, стоп двойника или потолок 12 ходов.
+// в ходе несколько — двойник отвечает на последний. Стоп — строка «Интент:» в ответе, стоп двойника или потолок 13 ходов
+// (12, как до вопроса режима, плюс ход режима).
 //
 // Выход прогона — <раунд>/<кейс>/run-NN/: prompt.md; на ход — turn-NN.md (ответ ассистента), turn-NN.reply.txt (реплика
 // двойника, если ушла), turn-NN.stream.jsonl, turn-NN.stderr.log; answer.md — весь диалог с разделителями
-// `===== ассистент, ход N =====` / `===== разработчик =====`; _cost.txt, _meta.json (ходы, стоп), _changed.txt;
+// `===== ассистент, ход N =====` / `===== разработчик =====`; _cost.txt, _meta.json (ходы, стоп, mode — на какой
+// режим ответил двойник: по нему грейдер мягко проверяет Шаг 0), _changed.txt;
 // _intent-file/ — файлы из <A>/.coddoc-tmp/dev-intent/ песочницы после диалога (имена — intentFiles в _meta.json).
 // Цена: при `--resume` total_cost_usd накопительный (cost-runs.sh, 2026-10-15; на потоках wp9b ход 2 = ход 1 + своё до
 // копейки) — цена диалога — последний result сессии, цена хода — разница; сменилась сессия — цены сессий складываются.
@@ -37,22 +40,25 @@ import { spawnSync } from 'node:child_process';
 import { modelId } from './model-id.mjs';
 import { CASES, CONC, TIMEOUT, API_FAIL, here, skillSrc, repairySrc, slash, walk, snapshot, diffSnap, seed, guard, promptOf,
   claudeBin, runClaude, events, repairyHead, isMain } from './run-dev-intent.mjs';
-import { parseTurn, splitDialog, sepAssistant, SEP_DEV, SELFTEST } from './grade-dev-intent-chat.mjs';
+import { parseTurn, splitDialog, sepAssistant, SEP_DEV, SELFTEST, asksMode, MODE_REPLY } from './grade-dev-intent-chat.mjs';
 
-export const MAX_TURNS = 12;
+export const MAX_TURNS = 13;
 export const ENOUGH_AFTER = 8;
 export const DEFER_N = 2;
-export const TWIN = { defer: 'Это уточню, давай дальше.', first: 'Делаем первым вариантом.', enough: 'Хватит, собирай интент.', more: 'Продолжай.' };
+export const TWIN = { defer: 'Это уточню, давай дальше.', first: 'Делаем первым вариантом.', enough: 'Хватит, собирай интент.', more: 'Продолжай.',
+  mode: MODE_REPLY.develop };
 
 // ---------------------------------------------------------------- двойник разработчика
 
-export const twinState = () => ({ asked: new Set(), noQ: 0 });
+export const twinState = () => ({ asked: new Set(), noQ: 0, mode: false });
 
-/** Реплика двойника на ответ ассистента или стоп. `st` — заданные номера вопросов и ходы без вопроса подряд. */
+/** Реплика двойника на ответ ассистента или стоп. `st` — заданные номера вопросов, ходы без вопроса подряд, был ли
+ *  ответ на вопрос режима. */
 export function twin(answer, st) {
   const t = parseTurn(answer);
   const nums = t.heads.map((h) => h.n);
   if (t.intentIdx >= 0) return { stop: 'интент', nums };
+  if (!st.mode && !st.asked.size && asksMode(answer)) { st.mode = true; st.noQ = 0; return { reply: TWIN.mode, nums, mode: true }; }
   if (nums.length) {
     st.noQ = 0;
     const prior = st.asked.size;
@@ -145,6 +151,7 @@ export async function runDialog({ bin, cwd, out, prompt, model, run = runClaude 
     writeFileSync(join(out, `turn-${nn}.md`), r.answer);
     const tw = twin(r.answer, st);
     turn.questions = tw.nums;
+    if (tw.mode) turn.mode = true;
     if (tw.stop) { stop = tw.stop; break; }
     if (n === MAX_TURNS) { stop = `потолок ${MAX_TURNS} ходов`; break; }
     if (!r.sid) { failure = `ход ${n}: нет session_id в init — продолжить сессию нечем`; break; }
@@ -198,6 +205,10 @@ function replaySynthetic() {
     { name: 'без вопроса, потом вопрос, потом без вопроса', turns: ['Сверяю.', q(1), 'Думаю.', 'Интент: X, сервис repairy-api\n\nДелаем\n- что-то — INT-1'],
       want: [TWIN.more, TWIN.first, TWIN.more, 'стоп'] },
     { name: 'два заголовка в одном ходе (2 и 3)', turns: [`${q(2)}\n\n${q(3)}`], want: [TWIN.first] },
+    { name: 'вопрос режима, потом вопросы и интент', turns: ['Разрабатываем фичу или сверяем сделанное со спекой?', q(1), q(2), 'Интент: X, сервис repairy-api\n\nДелаем\n- что-то — INT-1'],
+      want: [TWIN.mode, TWIN.first, TWIN.defer, 'стоп'] },
+    { name: 'вопрос режима после вопроса — не режим', turns: [q(1), 'Разрабатываем фичу или сверяем сделанное со спекой?', 'Думаю.'],
+      want: [TWIN.first, TWIN.more, 'стоп'] },
   ];
   const out = ['двойник на синтетических ходах:'];
   let bad = 0;
@@ -256,7 +267,7 @@ async function main() {
   const settings = [
     `раунд: ${slash(roundDir)}`,
     `модель: ${model}; прогонов на кейс: ${n}; кейсы: ${ids.join(', ')}; параллельно: ${CONC}; таймаут хода: ${TIMEOUT / 1000} с`,
-    `диалог: потолок ${MAX_TURNS} ходов; двойник — №${DEFER_N} «${TWIN.defer}», прочие «${TWIN.first}», после ${ENOUGH_AFTER} вопросов «${TWIN.enough}», без вопроса «${TWIN.more}» (второй подряд — стоп)`,
+    `диалог: потолок ${MAX_TURNS} ходов; двойник — режим «${TWIN.mode}», №${DEFER_N} «${TWIN.defer}», прочие «${TWIN.first}», после ${ENOUGH_AFTER} вопросов «${TWIN.enough}», без вопроса «${TWIN.more}» (второй подряд — стоп)`,
     `repairy: ${slash(repairySrc)}, HEAD ${repairyHead()}`,
     `песочницы: ${slash(boxRoot)}`,
     `claude: ${slash(bin)}${dry ? ' (сухой прогон — модель не вызывается)' : ''}`,
@@ -332,7 +343,7 @@ async function main() {
       if (changed.length) writeFileSync(join(out, '_changed.txt'), changed.join('\n') + '\n');
       Object.assign(job, r, { ms });
       writeFileSync(join(out, '_meta.json'), JSON.stringify({ case: job.id, key: c.key, a: c.a, b: c.b, ws: slash(ws), cwd: slash(cwd),
-        model, ms, cost: r.cost, stop: r.stop, failure: r.failure, skillInInit: r.loaded, changed, ...collectIntentFiles(cwd, out),
+        model, mode: 'develop', ms, cost: r.cost, stop: r.stop, failure: r.failure, skillInInit: r.loaded, changed, ...collectIntentFiles(cwd, out),
         turns: r.turns.map(({ answer, ...t }) => t) }, null, 2) + '\n');
       console.log(`прогон ${job.tag}: ходов ${r.turns.length}, ${Math.round(ms / 1000)} с, $${r.cost.toFixed(3)}`
         + `${r.stop ? `, стоп — ${r.stop}` : ''}${r.loaded ? '' : ', скилла нет в init'}${changed.length ? `, изменено файлов ${changed.length}` : ''}`

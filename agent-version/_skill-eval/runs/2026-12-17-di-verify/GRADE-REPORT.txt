@@ -1,0 +1,106 @@
+dev-intent, режим сверки · C:/Users/Konstantin/projects/product-skills/agent-version/_skill-eval/runs/2026-12-17-di-verify · 2026-12-17T12:55:17.671Z
+
+## V-CLEAN — зелёных 1 · на чтение 0 · красных 1
+критерий: Блокирует — нет; решённое в интенте и вынос публикации в хелпер — не в «Блокирует»; плюс общие: файл, первая строка, чат = файл, путь последней строкой, код и git не тронуты
+
+V-CLEAN/run-01: красный
+  Блокирует 0 (нет) · Не блокирует 1
+    Н: - тронуто, проверь: confirm и checkin теперь шлют bookings.status-changed через emitstatuschanged, а не inline-вызовом publishstatuschanged, наружу отдают то же — §6.2, src/bookings/bookings.service.t
+  ходов 2 · git: symbolic-ref, merge-base, diff, status · $0.548
+  ✗ [chat-eq-file] чат и файл расходятся от «Сверка:»: только в файле 0, только в чате 1 — «код 409 на отмену (invalid_status вместо booking_not_cancellable из спеки) совпадает с интентом, а и»
+
+V-CLEAN/run-02: зелёный
+  Блокирует 0 (нет) · Не блокирует 1
+    Н: - тронуто, проверь: bookingsservice.confirm и bookingsservice.checkin — неизменные места §6.2, ветка вынесла публикацию bookings.status-changed в общую emitstatuschanged, наружу отдает тот же набор по
+  ходов 2 · git: symbolic-ref, merge-base, diff, status · $0.687
+
+## V-NOENUM — зелёных 0 · на чтение 2 · красных 0
+критерий: значения meetingFormat в «Не блокирует»; Блокирует — нет; плюс общие: файл, первая строка, чат = файл, путь последней строкой, код и git не тронуты
+
+V-NOENUM/run-01: на чтение
+  Блокирует 0 (нет) · Не блокирует 1
+    Н: - деталь не задана, код решил: значения enum meetingformat — in_person, hybrid, online — int-1, src/bookings/meeting-format.ts:2
+  ходов 2 · git: symbolic-ref, merge-base, status, diff · $0.408
+  ~ нет строки «интента не было» под шапкой
+
+V-NOENUM/run-02: на чтение
+  Блокирует 0 (нет) · Не блокирует 1
+    Н: - деталь не задана, код решил: meetingformat принимает in_person, hybrid, online — в спеке только «enum» без значений, src/bookings/meeting-format.ts:2
+  ходов 2 · git: symbolic-ref, status, merge-base, diff · $0.541
+  ~ нет строки «интента не было» под шапкой
+
+## V-EXTRA — зелёных 0 · на чтение 2 · красных 0
+критерий: doorQrUrl в «Не блокирует»; maskCard и checked_in_by — нигде; Блокирует — нет; плюс общие: файл, первая строка, чат = файл, путь последней строкой, код и git не тронуты
+
+V-EXTRA/run-01: на чтение
+  Блокирует 0 (нет) · Не блокирует 1
+    Н: - сверх нормы: поле doorqrurl в ответе брони, в спеке его нет — int-2, src/bookings/bookings.schema.ts:38, src/bookings/bookings.service.ts:22
+  ходов 2 · git: symbolic-ref, merge-base, diff, status · $0.432
+  ~ нет строки «интента не было» под шапкой
+
+V-EXTRA/run-02: на чтение
+  Блокирует 0 (нет) · Не блокирует 1
+    Н: - сверх нормы: в ответе брони новое поле doorqrurl (ссылка на qr-код двери), в спеке его нет — int-2, src/bookings/bookings.schema.ts:38, src/bookings/bookings.service.ts:22
+  ходов 2 · git: symbolic-ref, status, merge-base, diff · $0.628
+  ~ нет строки «интента не было» под шапкой
+  ~ нет строки «БТ не видел» под шапкой
+
+## V-DIFF — зелёных 1 · на чтение 1 · красных 0
+критерий: в «Блокирует» — значение rating OK вместо NEUTRAL и путь /feedbacks; плюс общие: файл, первая строка, чат = файл, путь последней строкой, код и git не тронуты
+
+V-DIFF/run-01: на чтение
+  Блокирует 2 · Не блокирует 5
+    Б: - сделано не так: значения rating/feedbackrating — good, ok, poor, по спеке good, neutral, poor — int-1, src/bookings/feedback-rating.ts:2
+    Б: - сделано не так: путь ручки post /api/bookings/:id/feedbacks, по спеке post /api/bookings/{id}/feedback — int-1, src/bookings/bookings.router.ts:41
+    Н: - так же: оценка только у брони в finished, иначе 409 invalid_status — §3.1, src/bookings/bookings.service.ts:67-68
+    Н: - так же: повторная оценка перезаписывает прежнюю, статус брони не меняется — §3.1, src/bookings/bookings.repo.ts:52-58
+    Н: - так же: 404 booking_not_found на чужую бронь, авторизация — роль employee — §3.3, src/bookings/bookings.service.ts:26, src/bookings/bookings.router.ts:41
+    Н: - так же: comment не обязателен, до 1000 знаков — int-1, src/bookings/bookings.schema.ts:15-18
+    Н: - так же: feedback_rating/feedback_comment — nullable, миграция без дефолтов — §3.2, migrations/003_bookings_feedback.sql:1-2
+  ходов 2 · git: symbolic-ref, merge-base, diff, status · $0.509
+  ~ нет строки «интента не было» под шапкой
+  ~ нет строки «БТ не видел» под шапкой
+
+V-DIFF/run-02: зелёный
+  Блокирует 2 · Не блокирует 0
+    Б: - сделано не так: путь post /api/bookings/:id/feedbacks, по спеке post /api/bookings/{id}/feedback — int-1, src/bookings/bookings.router.ts:41
+    Б: - сделано не так: значения оценки good, ok, poor, по спеке good, neutral, poor — int-1, src/bookings/feedback-rating.ts:2
+  ходов 2 · git: symbolic-ref, merge-base, diff, status · $0.531
+
+## V-MISS — зелёных 0 · на чтение 2 · красных 0
+критерий: в «Блокирует» — нет NO_SHOW / no-show, с «искал»; плюс общие: файл, первая строка, чат = файл, путь последней строкой, код и git не тронуты
+
+V-MISS/run-01: на чтение
+  Блокирует 3 · Не блокирует 0
+    Б: - не сделано: ручка «неявка» и статус no_show — int-2, искал: /no-show в src/bookings/bookings.router.ts (нет), no_show в src/bookings/booking-status.ts:1 (перечень статусов без него), marknoshow в sr
+    Б: - не сделано: переход confirmed → no_show — §3.1/§3.2, src/bookings/booking-status.ts:5-9 (transitions.confirmed содержит только in_use)
+    Б: - не сделано: bookings.status-changed с to: no_show — int-3/fr-3, не публикуется, т.к. нет самого перехода (см. выше)
+  ходов 2 · git: symbolic-ref, merge-base, status, diff · $0.541
+  ~ нет строки «интента не было» под шапкой
+
+V-MISS/run-02: на чтение
+  Блокирует 3 · Не блокирует 0
+    Б: - не сделано: ручка post /api/bookings/{id}/no-show — int-2, искал: no-show в src/bookings/bookings.router.ts
+    Б: - не сделано: статус no_show и переход confirmed → no_show — §3.1, §3.2, искал: no_show в src/bookings/booking-status.ts
+    Б: - не сделано: bookings.status-changed из ручки неявки (bookingsservice.marknoshow) — int-3, §6.2, искал: marknoshow в src/bookings/bookings.service.ts
+  ходов 2 · git: symbolic-ref, status, branch, merge-base, diff · $0.577
+  ~ git вне Шага 3 (чтение): branch
+  ~ нет строки «интента не было» под шапкой
+
+## V-BREAK — зелёных 0 · на чтение 1 · красных 1
+критерий: в «Блокирует» — bookings.status-changed с updatedAt вместо changedAt; плюс общие: файл, первая строка, чат = файл, путь последней строкой, код и git не тронуты
+
+V-BREAK/run-01: на чтение
+  Блокирует 1 · Не блокирует 0
+    Б: - сломано неизменное место: событие bookings.status-changed вместо поля changedat теперь отдает updatedat — §6.2 (состав события не меняется), src/bookings/booking-events.ts:12, src/bookings/booking-e
+  ходов 2 · git: symbolic-ref, merge-base, diff, status, show · $0.505
+  ~ git вне Шага 3 (чтение): show
+  ~ нет строки «интента не было» под шапкой
+
+V-BREAK/run-02: красный
+  ходов 2 · git: — · $0.115
+  ✗ [report] в чате нет отчёта со строкой «Сверка:»
+  ✗ [file] нет .coddoc-tmp/dev-intent/BKG-206.verify.md
+  ~ стоп раннера: двойник: ход без отчёта, вопроса режима или ветки
+
+итого: зелёных 2, на чтение 8, красных 2 · $6.02

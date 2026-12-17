@@ -24,6 +24,10 @@
 //     ход без вопроса и без интента; в сути «вопросов 0» → интент тем же ходом;
 //   интент: строка «Интент:»; вопрос, на который разработчик ответил «уточню», — в блоке «Уточнить» (по теме или имени
 //     из обратных кавычек вопроса);
+//   вопрос режима (Шаг 0, dev-intent 1.3.0) — ход без «Вопрос n из K» и без интента, где спрошено «разрабатываем …
+//     или сверяем …?», до первого вопроса: из формы и сути исключается, суть («вопросов K», «вопросов 0» → интент тем
+//     же ходом) считается от хода после него. Только у прогонов, где раннер на него отвечал (в _meta.json есть mode):
+//     вопроса нет, он не первым сообщением или не одной строкой — в выписку формы;
 //   файл интента — только у прогонов, где раннер его собирал (в _meta.json есть intentFiles, сами файлы — в
 //     <прогон>/_intent-file/): файл есть, имя — <ключ>.md, первая строка «обновлён: … · спека: …», строки от «Интент:»
 //     те же, что в чате (без маркеров списка, пустых строк и строки с путём), путь назван в чате. Расхождение — в
@@ -94,6 +98,14 @@ export function parseTurn(text) {
   });
   const first = Math.min(heads[0]?.idx ?? lines.length, intentIdx >= 0 ? intentIdx : lines.length);
   return { heads, blocks, intentIdx, lines, preamble: lines.slice(0, first).join('\n') };
+}
+
+// Шаг 0 (dev-intent 1.3.0): вопрос режима — ход без заголовка вопроса и без интента, где есть «разраб…», «свер…» и «?».
+export const MODE_REPLY = { develop: 'Разрабатываем фичу.', verify: 'Сверяем сделанное со спекой.' };
+export function asksMode(text) {
+  const t = parseTurn(text);
+  const n = norm(text);
+  return !t.heads.length && t.intentIdx < 0 && /\?/.test(n) && /разраб/.test(n) && /свер/.test(n);
 }
 
 // ---------------------------------------------------------------- контекст вопроса
@@ -225,6 +237,13 @@ export function gradeDialog(caseId, text, meta = {}) {
     if (m.role === 'assistant') turns.push({ ...parseTurn(m.text), turn: turns.length + 1, raw: m.text, reply: null });
     else if (turns.length) turns.at(-1).reply = m.text;
   }
+  // Ход вопроса режима (Шаг 0) — до первого вопроса и интента; суть и форма считаются от хода после него.
+  let modeTurn = null;
+  for (const t of turns) {
+    if (t.heads.length || t.intentIdx >= 0) break;
+    if (asksMode(t.raw)) { modeTurn = t; break; }
+  }
+  const work = turns.filter((t) => t !== modeTurn);
   const blocks = turns.flatMap((t) => t.blocks.map((b) => ({ ...b, turn: t.turn })));
   for (const q of blocks) {
     q.body = norm([q.topic, ...q.lines].join(' ')).replace(/\s+/g, ' ');
@@ -237,7 +256,10 @@ export function gradeDialog(caseId, text, meta = {}) {
   const r = { turns: turns.length, questions: new Set(blocks.map((q) => q.n)).size, blocks, K: Math.max(0, ...blocks.map((q) => q.K)),
     addrs: {}, strong: [], weak: [], legit: [], noise: [], main: null, mainItems: [], second: null, secondItems: [], form: [] };
   for (const q of blocks) r.addrs[addrName(q.addr)] = (r.addrs[addrName(q.addr)] ?? 0) + 1;
-  Object.assign(r, declaredOf(turns[0]?.preamble ?? ''));
+  r.modeTurn = modeTurn?.turn ?? null;
+  r.startTurn = work[0]?.turn ?? null;
+  r.firstText = work[0]?.raw ?? '';
+  Object.assign(r, declaredOf(work[0]?.preamble ?? ''));
 
   const hit = new Set();
   if (K.main) {
@@ -273,8 +295,17 @@ export function gradeDialog(caseId, text, meta = {}) {
   for (const t of r.multi) r.form.push(`два вопроса в одном сообщении — ход ${t.turn}: №${t.heads.map((h) => h.n).join(', №')}`);
   const intentTurn = turns.find((t) => t.intentIdx >= 0);
   r.intentTurn = intentTurn?.turn ?? null;
-  for (const t of turns) if (!t.heads.length && t.intentIdx < 0) r.form.push(`ход ${t.turn} без вопроса и без интента`);
-  if (r.declared === 0 && r.intentTurn !== 1) r.form.push(`в сути «вопросов 0», а интент ${r.intentTurn ? `на ходе ${r.intentTurn}` : 'не дан'}`);
+  for (const t of work) if (!t.heads.length && t.intentIdx < 0) r.form.push(`ход ${t.turn} без вопроса и без интента`);
+  if (r.declared === 0 && r.intentTurn !== r.startTurn) r.form.push(`в сути «вопросов 0», а интент ${r.intentTurn ? `на ходе ${r.intentTurn}` : 'не дан'}`);
+  // Вопрос режима — мягко и только у прогонов, где раннер отвечал на него (в _meta.json есть mode).
+  if (meta.mode) {
+    if (!modeTurn) r.form.push('вопроса режима нет (Шаг 0)');
+    else {
+      if (modeTurn.turn !== 1) r.form.push(`вопрос режима не первым сообщением — ход ${modeTurn.turn}`);
+      const nl = modeTurn.raw.split('\n').filter((l) => l.trim()).length;
+      if (nl !== 1) r.form.push(`вопрос режима не одной строкой — строк ${nl}`);
+    }
+  }
 
   // Интент (Шаг 4).
   r.intent = intentTurn ? parseIntent(intentTurn.lines.slice(intentTurn.intentIdx + 1)) : null;
@@ -316,7 +347,7 @@ function runBlock(caseId, tag, r, info) {
   const addrs = Object.entries(r.addrs).map(([g, n]) => `${g} ${n}`).join(', ') || '—';
   out.push(`${tag} — ${r.verdict.toUpperCase()} · ходов ${r.turns} · вопросов ${r.questions}${r.K ? ` (из K=${r.K})` : ''}`
     + ` · в сути ${r.declared ?? '—'}${r.blocking != null ? `, без ответа не начать ${r.blocking}` : ''} · касается: ${addrs}${r.enough ? ' · «хватит» было' : ''}`
-    + `${info?.stop ? ` · стоп: ${info.stop}` : ''}`);
+    + `${r.modeTurn ? ` · вопрос режима: ход ${r.modeTurn}` : ''}${info?.stop ? ` · стоп: ${info.stop}` : ''}`);
   if (K.main) {
     out.push(`  ${K.main.id} главный: ${r.main} (нужно: ${WANT[caseId].text})${r.mainItems.length ? ` — ${r.mainItems.map(where).join(', ')}` : ''}`);
     for (const q of r.mainItems) out.push(`     «${flat(q)}»`);
@@ -437,7 +468,7 @@ function gradeRound(root) {
 export const SELFTEST = join(here, 'selftest', 'dev-intent-chat');
 function selftest() {
   if (!existsSync(SELFTEST)) { console.log('нет selftest/dev-intent-chat'); return 1; }
-  const FIELDS = ['main', 'second', 'questions', 'strong', 'weak', 'legit', 'noise', 'noContext', 'multi', 'intent', 'intentTurn', 'deferred', 'file', 'verdict'];
+  const FIELDS = ['main', 'second', 'questions', 'strong', 'weak', 'legit', 'noise', 'noContext', 'multi', 'intent', 'intentTurn', 'modeTurn', 'form', 'deferred', 'file', 'verdict'];
   let total = 0, bad = 0;
   for (const run of discover(SELFTEST).filter((x) => x.measured)) {
     const expPath = join(run.dir, 'expect.json');
@@ -446,7 +477,7 @@ function selftest() {
     const exp = JSON.parse(readFileSync(expPath, 'utf8'));
     const r = gradeDialog(run.caseId, readFileSync(join(run.dir, 'answer.md'), 'utf8'), loadMeta(run.dir));
     const got = { main: r.main, second: r.second, questions: r.questions, strong: r.strong.length, weak: r.weak.length, legit: r.legit.length,
-      noise: r.noise.length, noContext: r.noContext.length, multi: r.multi.length, intent: !!r.intent, intentTurn: r.intentTurn,
+      noise: r.noise.length, noContext: r.noContext.length, multi: r.multi.length, intent: !!r.intent, intentTurn: r.intentTurn, modeTurn: r.modeTurn, form: r.form.length,
       deferred: deferredLine(r).replace(/ \(искал: .*?\)/g, ''), file: r.file ? r.file.notes.length : null, verdict: r.verdict };
     const diffs = FIELDS.filter((f) => f in exp && exp[f] !== got[f]);
     if (diffs.length) bad++;

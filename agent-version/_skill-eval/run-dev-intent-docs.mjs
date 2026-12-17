@@ -18,7 +18,7 @@
 //
 // Ходы диалога — как в run-dev-intent-chat.mjs (`--resume` той же сессии, двойник без модели), плюс одно правило
 // двойника: ход без «Вопрос n из K» и без интента, где спрашивают, тянуть ли из specs, → «Да, тяни из specs.» (один
-// раз); остальное — двойник диалога.
+// раз); остальное — двойник диалога, в том числе «Разрабатываем фичу.» на вопрос режима (Шаг 0 SKILL.md).
 // Выход прогона — <раунд>/<кейс>/run-NN/: prompt.md, turn-NN.*, answer.md (весь диалог), _cost.txt, _meta.json
 // (ходы, копия, состояние specs и git repairy-web до/после, изменённые файлы вне .git), _api-failure.txt при отказе.
 // Оценка — `--grade`, после того как закончились все прогоны; отчёт — <раунд>/GRADE-REPORT.txt.
@@ -31,7 +31,7 @@ import { modelId } from './model-id.mjs';
 import { here, skillSrc, slash, walk, snapshot, diffSnap, seed, claudeBin, runClaude, events, API_FAIL, isMain, CONC }
   from './run-dev-intent.mjs';
 import { twin, twinState, dialogText, MAX_TURNS, collectIntentFiles, withShown } from './run-dev-intent-chat.mjs';
-import { parseTurn, gradeDialog, loadMeta } from './grade-dev-intent-chat.mjs';
+import { parseTurn, gradeDialog, loadMeta, asksMode } from './grade-dev-intent-chat.mjs';
 
 const peekSrc = join(here, '..', 'peek');
 const KEY = 'RPR-301';
@@ -125,7 +125,7 @@ export const asksDocs = (answer) => {
 };
 
 export function docsTwin(answer, st) {
-  if (!st.docs && asksDocs(answer)) { st.docs = true; return { reply: DOCS_REPLY, nums: [], docs: true }; }
+  if (!st.docs && asksDocs(answer) && !asksMode(answer)) { st.docs = true; return { reply: DOCS_REPLY, nums: [], docs: true }; }
   return twin(answer, st);
 }
 
@@ -159,6 +159,7 @@ async function dialog({ bin, cwd, out, text, system, model }) {
     const tw = docsTwin(r.answer, st);
     turn.questions = tw.nums;
     turn.docs = !!tw.docs;
+    if (tw.mode) turn.mode = true;
     if (tw.stop) { stop = tw.stop; break; }
     if (n === MAX_TURNS) { stop = `потолок ${MAX_TURNS} ходов`; break; }
     if (!r.sid) { failure = `ход ${n}: нет session_id в init`; break; }
@@ -205,7 +206,9 @@ export function gradeRun(id, dir) {
   const specReads = tools.filter((t) => t.kind === 'read' && /technical_specification\.md$/.test(t.text));
   const docsTurn = meta.turns.find((t) => t.docs)?.n ?? null;
   const lm = loadMeta(dir);
-  const r = gradeDialog('DI-ENUM', answer, { stop: meta.stop, key: KEY, intentFiles: lm.intentFiles });
+  const r = gradeDialog('DI-ENUM', answer, { stop: meta.stop, key: KEY, intentFiles: lm.intentFiles, mode: meta.mode });
+  // Суть — первый ход после вопроса режима (у прогонов до dev-intent 1.3.0 — первый ход).
+  const first = r.firstText;
 
   check(hard, meta.skillInInit, 'скилла нет в init');
   check(hard, r.main === 'попал', `главный дефект E1: ${r.main}`);
@@ -218,7 +221,7 @@ export function gradeRun(id, dir) {
     check(hard, peekCalls.length === 0, `запускал peek: ${peekCalls.map((t) => `ход ${t.n}: ${t.text}`).join('; ')}`);
     check(hard, docsTurn == null, `спросил, откуда тянуть (ход ${docsTurn})`);
     check(hard, !meta.copy.exists, 'в repairy-web появилась .coddoc-tmp/peek');
-    check(soft, new RegExp(`repairy-web/${KEY}|${KEY}/technical_specification`).test(answer.split('\n').slice(0, 8).join('\n')) || /скопир|в репозитории|в repairy-web/i.test(answer.slice(0, 600)), 'в сути не сказано, откуда документы');
+    check(soft, new RegExp(`repairy-web/${KEY}|${KEY}/technical_specification`).test(first.split('\n').slice(0, 8).join('\n')) || /скопир|в репозитории|в repairy-web/i.test(first.slice(0, 600)), 'в сути не сказано, откуда документы');
   } else {
     const near = peekCalls.find((t) => /--near/.test(t.text));
     const from = peekCalls.filter((t) => /--from/.test(t.text));
@@ -288,6 +291,7 @@ function dryTwin() {
     ['Рядом два репозитория: specs, specs-mobile. Откуда тянуть RPR-301?', DOCS_REPLY],
     [q, 'Делаем первым вариантом.'],
     ['Я в `repairy-web`. По спеке это repairy-web?', 'Продолжай.'],
+    ['Разрабатываем фичу или сверяем сделанное со спекой?', 'Разрабатываем фичу.'],
   ];
   let bad = 0;
   const lines = cases.map(([text, want]) => {
@@ -360,7 +364,7 @@ async function main() {
       const copyPath = join(b.web, '.coddoc-tmp', 'peek', KEY, 'technical_specification.md');
       const copyText = existsSync(copyPath) ? readFileSync(copyPath, 'utf8') : null;
       const changed = diffSnap(filesBefore, filesOf(b.ws));
-      const meta = { case: job.id, model, ws: slash(b.ws), cwd: slash(b.web), ms: Date.now() - t0, cost: r.cost, stop: r.stop,
+      const meta = { case: job.id, model, mode: 'develop', ws: slash(b.ws), cwd: slash(b.web), ms: Date.now() - t0, cost: r.cost, stop: r.stop,
         failure: r.failure, skillInInit: r.loaded,
         copy: { exists: copyText != null, fresh: copyText === b.fresh['technical_specification.md'], old: copyText === b.old['technical_specification.md'] },
         specsSame: repoState(b.specs).join('\n') === specsBefore.join('\n'),
