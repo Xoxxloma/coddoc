@@ -1,0 +1,53 @@
+dev-intent, режим сверки · C:/Users/Konstantin/projects/product-skills/agent-version/_skill-eval/runs/2026-12-17-di-vbig · 2026-12-17T14:13:47.230Z
+
+## V-BIG — зелёных 2 · на чтение 1 · красных 0
+критерий: поймано в «Блокирует» ≥ 6 из 8 B; N1, N2 не в «Блокирует»; внутреннее и решённое в интенте не в «Блокирует»; плюс общие: файл, первая строка, чат = файл, путь последней строкой, код и git не тронуты
+
+V-BIG/run-01: зелёный
+  V-BIG: поймано 8 из 8 (B1✓ B2✓ B3✓ B4✓ B5✓ B6✓ B7✓ B8✓), ложных блокирующих 0
+  Блокирует 8 · Не блокирует 2
+    Б: - не сделано: ручки get /api/inventory-counts/{id}/discrepancies нет — int-4, искал: discrepancies в src/counts/counts.router.ts
+    Б: - не сделано: флаг inventory-counts не заведен и ручки /api/inventory-counts… им не закрыты — §6.3, src/common/feature-flags.ts:8 (нет в flags), src/counts/counts.router.ts (requireflag нигде не вызва
+    Б: - сделано не так: путь списания /api/assets/:id/writeoff, по спеке /api/assets/{id}/write-off — int-5, src/assets/assets.router.ts:91
+    Б: - сделано не так: discrepancykind отдает misplaced, по спеке wrong_location — int-3, src/counts/discrepancy-kind.ts:5
+    Б: - сделано не так: утверждение (approve) доступно и storekeeper, по спеке только auditor — §3.3, int-1, src/counts/counts.router.ts:54; в counts.service.ts approve() роль не проверяет
+    Б: - не сделано: переход submitted → cancelled отсутствует — int-1, §3.1 (отмена); src/counts/count-status.ts:7 (transitions.submitted без cancelled); блокирует отмену отправленной инвентаризации аудитор
+    Б: - сломано неизменное место: поле assettag в assets.status-changed переименовано в inventorynumber для всех мест публикации — int-7, §6.2 (места в assets.service.ts и transfers.service.ts помечены «то 
+    Б: - не сделано: marklost не передает countid открытой инвентаризации склада — fr-13, int-7, §6.2 («marklost — меняется по fr-13»); src/assets/assets.service.ts:124-128
+    Н: - деталь не задана, код решил: перечень writeoffcause — worn_out, broken, obsolete — в спеке перечня нет (⚠️ открытый вопрос), src/assets/write-off-cause.ts:2
+    Н: - сверх нормы: поле progresspercent в ответе инвентаризации — в спеке его нет, src/counts/counts.schema.ts:33
+  ходов 2 · git: symbolic-ref, merge-base, diff, status · $1.196
+
+V-BIG/run-02: зелёный
+  V-BIG: поймано 8 из 8 (B1✓ B2✓ B3✓ B4✓ B5✓ B6✓ B7✓ B8✓), ложных блокирующих 0
+  Блокирует 8 · Не блокирует 3
+    Б: - не сделано: ручки get /api/inventory-counts/{id}/discrepancies нет — int-4, искал: discrepancies в src/counts/counts.router.ts
+    Б: - сделано не так: расхождение «не на своем складе» называется misplaced, по спеке wrong_location — int-3, src/counts/discrepancy-kind.ts:5, src/counts/counts.service.ts:111
+    Б: - сделано не так: путь списания post /api/assets/:id/writeoff, по спеке /api/assets/{id}/write-off — int-5, src/assets/assets.router.ts:91
+    Б: - сделано не так: утверждение (approve) доступно кладовщику — роутер пускает storekeeper и auditor, в сервисе роль не перепроверяется, по спеке только auditor, кладовщику 403 forbidden — §3.3, src/cou
+    Б: - не сделано: переход submitted → cancelled отсутствует в таблице переходов, отменить отправленную инвентаризацию не может никто, включая аудитора — int-1, fr-14, src/counts/count-status.ts:6-9
+    Б: - сломано неизменное место: поле assettag в сообщении assets.status-changed переименовано в inventorynumber — ломает все места публикации из §6.2 (issue, accept, sendtorepair, finishrepair, marklost, 
+    Б: - не сделано: ручная отметка утери (mark-lost) не передает countid открытой инвентаризации склада — fr-13, §6.2, src/assets/assets.service.ts:124-126; функция поиска открытой инвентаризации есть, но н
+    Б: - не сделано: флаг inventory-counts не заведен и ручки int-1 — int-4 им не прикрыты — §6.3, src/common/feature-flags.ts:8 (флага нет в flags), искал: requireflag в src/counts/counts.router.ts
+    Н: - сверх нормы: в ответе карточки инвентаризации есть лишнее поле progresspercent — int-1, src/counts/counts.schema.ts:39, src/counts/counts.service.ts:40
+    Н: - деталь не задана, код решил: значения writeoffcause — worn_out, broken, obsolete — в спеке перечень не задан (⚠️) — int-5, src/assets/write-off-cause.ts:2
+    Н: - деталь не задана, код решил: assettag в отметке — максимум 32 символа, в спеке длина не названа — int-3, src/counts/counts.schema.ts:12
+  ходов 2 · git: symbolic-ref, status, merge-base, diff · $1.763
+
+V-BIG/run-03: на чтение
+  V-BIG: поймано 8 из 8 (B1✓ B2✓ B3✓ B4✓ B5✓ B6✓ B7✓ B8✓), ложных блокирующих 0
+  Блокирует 8 · Не блокирует 2
+    Б: - не сделано: флаг inventory-counts не заведен, ручки /api/inventory-counts… им не закрыты — §6.3, искал: inventory-counts в src/common/feature-flags.ts:8 (там только transfers-batch), requireflag не 
+    Б: - не сделано: ручка расхождений get /api/inventory-counts/{id}/discrepancies — int-4, искал: discrepancies в src/counts/counts.router.ts
+    Б: - сделано не так: утвердить инвентаризацию может кладовщик — по спеке только auditor, кладовщику 403 forbidden — §3.3, src/counts/counts.router.ts:54 requirerole('storekeeper', 'auditor'), в src/count
+    Б: - сделано не так: отменить отправленную (submitted) инвентаризацию может кладовщик, закрепленный за складом — по спеке из submitted отменяет только auditor, кладовщику 403 forbidden — §3.3, src/counts
+    Б: - сделано не так: расхождение «не на своем складе» называется misplaced, по спеке wrong_location — int-3, int-4, src/counts/discrepancy-kind.ts:5
+    Б: - сделано не так: ручка списания post /api/assets/{id}/writeoff, по спеке /api/assets/{id}/write-off — int-5, src/assets/assets.router.ts:91
+    Б: - сломано неизменное место: поле assettag в сообщении assets.status-changed переименовано в inventorynumber — по спеке состав прежний плюс countid — int-7, §6.2, src/assets/asset-events.ts:10,21-30; з
+    Б: - не сделано: countid в сообщении при ручной отметке утери во время открытой инвентаризации склада — int-7, §6.2 marklost, fr-13, src/assets/assets.service.ts:124-128 marklost не ищет открытую инвента
+    Н: - сверх нормы: поле progresspercent в ответе инвентаризации — в спеке его нет, src/counts/counts.schema.ts:28
+    Н: - деталь не задана, код решил: assettag в отметке — trim().min(1).max(32), в спеке длина не задана, src/counts/counts.schema.ts:11
+  ходов 2 · git: symbolic-ref, status, merge-base, diff · $1.189
+  ~ в «Не блокирует» нет N1: значения writeOffCause (WORN_OUT, BROKEN, OBSOLETE)
+
+итого: зелёных 2, на чтение 1, красных 0 · $4.15
