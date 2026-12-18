@@ -1,6 +1,6 @@
 ---
 name: dev-intent
-version: 1.3.0
+version: 1.3.1
 user-invocable: true
 argument-hint: "<путь к спеке | ключ задачи> [<путь к БТ>] [<сервис>=<путь к его коду> …]"
 allowed-tools: Read, Glob, Grep, Bash, Write, AskUserQuestion
