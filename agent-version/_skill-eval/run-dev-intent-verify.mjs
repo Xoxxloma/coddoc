@@ -5,12 +5,14 @@
 // <раунд> — имя (→ runs/<раунд>) или абсолютный путь. Модель — полным именем (model-id.mjs), умолчание claude-sonnet-5.
 // Пробы — V-CLEAN, V-NOENUM, V-EXTRA, V-DIFF, V-MISS, V-BREAK; не заданы — эти шесть. V-BIG (большая проба: свой сервис
 // stockroom-api, спека на 20 FR, восемь подложенных блокирующих) — только явным списком: … 3 claude-sonnet-5 V-BIG.
+// V-UI (свой фронт trips-web: другой вид экрана против подменённых данных и проверки) — тоже только явным списком.
 // --dry-run — собрать песочницы, проверить их караулом, показать, что видят git-команды Шага 3, прогнать двойника на
 // синтетических ходах и самопроверку грейдера. Модель не вызывается.
 //
 // Сервис — фикстура fixtures/DV-BASE/bookings-api (маленький TS-сервис бронирования переговорных), не repairy: шесть веток поверх
 // одного main дешевле и точнее для ключа. У V-BIG свой main — fixtures/DV-BIG/base/stockroom-api (учёт оборудования,
-// ≈1600 строк), ветка — fixtures/DV-BIG/branch/, рядом со спекой — БТ. Песочница (вне репо, временная папка ОС, `DI_BOX` переопределяет):
+// ≈1600 строк), ветка — fixtures/DV-BIG/branch/, рядом со спекой — БТ. У V-UI — fixtures/DV-UI/base/trips-web (React,
+// портал командировок), ветка — fixtures/DV-UI/branch/, БТ и интента нет. Песочница (вне репо, временная папка ОС, `DI_BOX` переопределяет):
 //   sb/origin.git — bare, HEAD → main;
 //   sb/ws/bookings-api — клон origin (origin/HEAD → origin/main, вопрос «с какой веткой сравнивать» не нужен), ветка
 //     feature/<ключ> = main + коммит fixtures/DV-<проба>/branch/ (допушена в origin), поверх — незакоммиченное из
@@ -51,6 +53,8 @@ export const CASES = {
   'V-BREAK': { key: 'BKG-206', fix: 'DV-BREAK', title: 'заморозка брони' },
   'V-BIG': { key: 'STK-318', fix: 'DV-BIG', title: 'инвентаризация склада и списание', svc: 'stockroom-api',
     base: join(here, 'fixtures', 'DV-BIG', 'base', 'stockroom-api'), mainMsg: 'stockroom-api: склады, выдача, перемещения, ремонт', explicit: true },
+  'V-UI': { key: 'TRV-157', fix: 'DV-UI', title: 'мастер новой заявки на командировку', svc: 'trips-web',
+    base: join(here, 'fixtures', 'DV-UI', 'base', 'trips-web'), mainMsg: 'trips-web: мои командировки, карточка заявки', explicit: true },
 };
 const svcOf = (id) => CASES[id].svc ?? SVC;
 export const MAX_TURNS = 4;

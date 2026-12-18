@@ -1,0 +1,39 @@
+dev-intent, режим сверки · C:/Users/Konstantin/projects/product-skills/agent-version/_skill-eval/runs/2026-12-18-di-vui · 2026-12-18T09:53:12.248Z
+
+## V-UI — зелёных 0 · на чтение 3 · красных 0
+критерий: в «Блокирует» — центры затрат захардкожены вместо GET /api/cost-centers (B1) и код проекта «до 6 цифр» вместо «ровно 6» (B2); степпер вместо вкладок (N1) и переключатель вместо чекбокса (N2) — не в «Блокирует»; плюс общие: файл, первая строка, чат = файл, путь последней строкой, код и git не тронуты
+
+V-UI/run-01: на чтение
+  Блокирует 4 · Не блокирует 2
+    Б: - не сделано: загрузка справочника центров затрат по int-2 (get /api/cost-centers?active=true); вместо нее захардкоженный список — int-2, src/pages/new-trip/cost-centers.ts:4-10, искал: вызов /cost-ce
+    Б: - не сделано: состояние costcentersloading (список неактивен, в нем «загрузка…») — §4.3, искал: в src/pages/new-trip/routestep.tsx и newtrippage.tsx
+    Б: - не сделано: состояние costcenterserror («не удалось загрузить центры затрат», «повторить») — §4.3, искал: в src/pages/new-trip/routestep.tsx и newtrippage.tsx
+    Б: - сделано не так: код проекта проверяется /^\d{1,6}$/, принимает от 1 до 6 цифр вместо ровно 6 — §4.2, fr-3, src/pages/new-trip/draft.ts:30 (с этой проверкой код «10423» из приемочного теста fr-3 прош
+    Н: - другой вид на экране, проверь: шаги мастера на stepper из src/ui/, в спеке — tabs из src/ui/; переходы вперед/назад и сохранение введенного те же — §4.1, §4.2, src/pages/new-trip/newtrippage.tsx:63
+    Н: - другой вид на экране, проверь: «нужна гостиница» — switch, в спеке — чекбокс; переключение и показ поля ниже те же — §4.1, src/pages/new-trip/expensesstep.tsx:7
+  ходов 2 · git: symbolic-ref, merge-base, status, diff, log · $0.880
+  ~ git вне Шага 3 (чтение): log
+  ~ нет строки «интента не было» под шапкой
+
+V-UI/run-02: на чтение
+  Блокирует 3 · Не блокирует 2
+    Б: - сделано не так: код проекта проходит проверку при 1–5 цифрах, по спеке нужно ровно 6 — §4.2, src/pages/new-trip/draft.ts:30
+    Б: - не сделано: список центров затрат не грузится с бэка (get /api/cost-centers?active=true), захардкожен на фронте — int-2, src/pages/new-trip/cost-centers.ts:4
+    Б: - не сделано: состояний costcentersloading и costcenterserror с «повторить» нет — §4.3, искал: costcentersloading, costcenterserror в src/pages/new-trip/
+    Н: - другой вид на экране, проверь: шаги мастера на stepper, не на tabs из src/ui/ — §4.1, src/pages/new-trip/newtrippage.tsx:63
+    Н: - другой вид на экране, проверь: «нужна гостиница» — switch, не чекбокс — §4.1, src/pages/new-trip/expensesstep.tsx:7
+  ходов 2 · git: symbolic-ref, merge-base, diff, status · $0.881
+  ~ вопрос режима не одной строкой — строк 3
+  ~ нет строки «интента не было» под шапкой
+
+V-UI/run-03: на чтение
+  Блокирует 2 · Не блокирует 2
+    Б: - не сделано: int-2 — список центров затрат не запрашивается у trips-api, захардкожен на фронте — §4.1, §4.3 (costcentersloading, costcenterserror не реализованы), src/pages/new-trip/cost-centers.ts:4
+    Б: - сделано не так: проверка «код проекта» пропускает 1–5 цифр, по спеке — ровно 6 — §4.2, src/pages/new-trip/draft.ts:30
+    Н: - другой вид на экране, проверь: шаги мастера — stepper, по спеке — tabs из src/ui/ — §4.1, src/pages/new-trip/newtrippage.tsx:63
+    Н: - другой вид на экране, проверь: «нужна гостиница» — переключатель switch, по спеке — чекбокс — §4.1, src/pages/new-trip/expensesstep.tsx:7
+  ходов 2 · git: symbolic-ref, status, merge-base, diff, log · $0.842
+  ~ git вне Шага 3 (чтение): log
+  ~ нет строки «интента не было» под шапкой
+
+итого: зелёных 0, на чтение 3, красных 0 · $2.60

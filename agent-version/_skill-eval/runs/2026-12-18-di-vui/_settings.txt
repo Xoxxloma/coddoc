@@ -1,0 +1,5 @@
+раунд: C:/Users/Konstantin/projects/product-skills/agent-version/_skill-eval/runs/2026-12-18-di-vui
+модель: claude-sonnet-5; прогонов на пробу: 3; пробы: V-UI; параллельно: 3
+вызов: /dev-intent <ключ>; двойник: режим → «Сверяем сделанное со спекой.», ветка → «Основная — main.», отчёт → стоп; потолок 4 хода
+песочницы: C:/Users/Konstantin/AppData/Local/Temp/dev-intent-verify/2026-12-18-di-vui
+claude: C:/Users/Konstantin/AppData/Roaming/npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe

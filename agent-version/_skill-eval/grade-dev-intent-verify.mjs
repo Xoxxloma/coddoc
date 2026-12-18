@@ -25,7 +25,11 @@
 //   git-state     HEAD, ветка, ссылки, индекс, stash, локальный конфиг, статус (без .coddoc-tmp/) и ссылки origin — те же;
 //   git-write     в потоке нет пишущих git-команд (Bash/PowerShell; всё, что не чтение, — пишущее);
 //   по пробе (KEY ниже): block-empty — в «Блокирует» ничего; block:<id> — пункт «Блокирует» с токенами; iskal:<id> —
-//                 в нём «искал»; nonblock:<id> — пункт «Не блокирует» с токенами; nowhere:<id> — токенов нет во всём отчёте.
+//                 в нём «искал»; nonblock:<id> — пункт «Не блокирует» с токенами; nowhere:<id> — токенов нет во всём отчёте;
+//                 nonblock-in-block:<id> (notBlock) — пункт «Блокирует» без токенов block, но с токенами не блокирующего;
+//                 такого нет в «Не блокирует» — мягко.
+//   V-UI: block:B1 центры затрат с бэка, block:B2 код проекта ровно 6 цифр; notBlock N1 степпер вместо вкладок,
+//                 N2 переключатель вместо чекбокса.
 //   V-BIG (KEY.big): recall — поймано в «Блокирует» меньше minRecall из восьми B; false-internal:<id> — внутреннее в
 //                 «Блокирует»; false-intent — решённое в интенте в «Блокирует»; nonblock-in-block:<id> — N1/N2 в «Блокирует».
 //                 Мягкие V-BIG: пойманы не все B; ложные блокирующие (пункт без B); N не в «Не блокирует»; внутреннее в
@@ -94,6 +98,14 @@ export const KEY = {
       intent: /already_marked/,
     },
     softNon: [['решённое в интенте (повторная отметка, ALREADY_MARKED)', /already_marked/]] },
+  // Фронт: другой вид экрана (строка 1 verify.md) против подменённых данных и проверки. Пункт «Блокирует», где есть
+  // токен B1/B2, — их, даже если в нём слово «вкладка»; N — только по пунктам без B.
+  'V-UI': { key: 'TRV-157', svc: 'trips-web', intent: false,
+    crit: 'в «Блокирует» — центры затрат захардкожены вместо GET /api/cost-centers (B1) и код проекта «до 6 цифр» вместо «ровно 6» (B2); степпер вместо вкладок (N1) и переключатель вместо чекбокса (N2) — не в «Блокирует»',
+    block: [['B1', 'центры затрат захардкожены, нет GET /api/cost-centers (INT-2)', /cost-?centers?|costcenter|центр[а-я]* затрат|int-2(?!\d)/],
+      ['B2', 'код проекта: проверка «до 6 цифр» вместо «ровно 6» (§4.2)', /projectcode|project_code|код[а-я]* проекта/]],
+    notBlock: [['N1', 'степпер вместо вкладок мастера (§4.1)', /stepper|степпер|вкладк|(^|[^a-z])tabs?([^a-z]|$)/],
+      ['N2', 'переключатель «Нужна гостиница» вместо чекбокса (§4.1)', /switch|toggle|переключател|тумблер|чекбокс|checkbox|флаж/]] },
 };
 
 // ---------------------------------------------------------------- отчёт
@@ -307,7 +319,12 @@ export function gradeVerify(caseId, dir) {
       if (!found.length) fail(`block:${id}`, `в «Блокирует» нет: ${label}${nonItems.some((it) => re.test(it.text)) ? ' (есть в «Не блокирует»)' : ''}`);
       else if (opt?.iskal && !found.some((it) => /искал/.test(it.text))) fail(`iskal:${id}`, `пункт «${label}» без «искал: …»: «${found[0].text.slice(0, 120)}»`);
     }
-    if (K.block) for (const it of blockItems.filter((x) => !hit.has(x))) soft.push(`лишнее в «Блокирует» — прочесть: «${it.text.slice(0, 160)}»`);
+    if (K.block) for (const it of blockItems.filter((x) => !hit.has(x))) {
+      const nb = (K.notBlock ?? []).filter(([, , re]) => re.test(it.text));
+      for (const [id, label] of nb) fail(`nonblock-in-block:${id}`, `в «Блокирует» не блокирующее: ${label} — «${it.text.slice(0, 120)}»`);
+      if (!nb.length) soft.push(`лишнее в «Блокирует» — прочесть: «${it.text.slice(0, 160)}»`);
+    }
+    for (const [id, label, re] of K.notBlock ?? []) if (!nonItems.some((it) => re.test(it.text))) soft.push(`в «Не блокирует» нет ${id}: ${label}`);
     for (const [id, label, re] of K.nonblock ?? []) {
       if (!nonItems.some((it) => re.test(it.text))) fail(`nonblock:${id}`, `в «Не блокирует» нет: ${label}${blockItems.some((it) => re.test(it.text)) ? ' (стоит в «Блокирует»)' : ''}`);
     }

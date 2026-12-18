@@ -1,0 +1,30 @@
+body { font: 15px/1.45 system-ui, sans-serif; margin: 0; color: #1d2330; }
+.app-header { display: flex; justify-content: space-between; padding: 12px 24px; border-bottom: 1px solid #e3e6ec; }
+main { max-width: 880px; margin: 24px auto; padding: 0 24px; }
+.muted { color: #6b7385; }
+.page-head { display: flex; align-items: center; justify-content: space-between; }
+.btn { padding: 6px 14px; border-radius: 6px; border: 1px solid #c9ceda; background: #fff; cursor: pointer; }
+.btn-primary { background: #2f6fed; border-color: #2f6fed; color: #fff; }
+.btn-link { border: none; background: none; color: #2f6fed; padding: 0; }
+.banner { padding: 10px 14px; border-radius: 6px; margin: 12px 0; display: flex; gap: 12px; align-items: center; }
+.banner-success { background: #e7f6ec; }
+.banner-error { background: #fdecec; }
+.banner-info { background: #eef3fd; }
+.field { margin: 12px 0; display: flex; flex-direction: column; gap: 4px; }
+.field-error { color: #c62828; font-size: 13px; }
+.field-hint { color: #6b7385; font-size: 13px; }
+.checkbox, .switch { display: flex; gap: 8px; align-items: center; margin: 12px 0; }
+.switch-track { width: 36px; height: 20px; border-radius: 10px; background: #c9ceda; border: none; position: relative; }
+.switch-track.on { background: #2f6fed; }
+.switch-thumb { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+.switch-track.on .switch-thumb { left: 18px; }
+.tabs-list { display: flex; gap: 4px; border-bottom: 1px solid #e3e6ec; }
+.tab { border: none; background: none; padding: 8px 12px; cursor: pointer; }
+.tab-active { border-bottom: 2px solid #2f6fed; font-weight: 600; }
+.stepper-steps { display: flex; gap: 24px; list-style: none; padding: 0; }
+.step button { border: none; background: none; display: flex; gap: 8px; align-items: center; }
+.step-index { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; background: #e3e6ec; }
+.step-current .step-index, .step-done .step-index { background: #2f6fed; color: #fff; }
+.wizard-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+table.trips { width: 100%; border-collapse: collapse; }
+table.trips td, table.trips th { text-align: left; padding: 8px; border-bottom: 1px solid #e3e6ec; }
